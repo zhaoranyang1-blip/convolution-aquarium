@@ -1,0 +1,440 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>交互式卷积物理实验室</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: #f4f6f9;
+            color: #333;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+        }
+        .app-container {
+            max-width: 1100px;
+            width: 100%;
+            background: white;
+            padding: 25px;
+            border-radius: 16px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.05);
+        }
+        h1 {
+            text-align: center;
+            margin-top: 0;
+            color: #1c1c1e;
+            font-size: 24px;
+        }
+        .main-layout {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 20px;
+        }
+        @media (min-width: 768px) {
+            .main-layout {
+                grid-template-columns: 300px 1fr;
+            }
+        }
+        .panel {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 8px;
+            border: 1px solid #e5e5ea;
+        }
+        .panel h3 {
+            margin-top: 0;
+            border-bottom: 2px solid #007aff;
+            padding-bottom: 5px;
+            font-size: 15px;
+        }
+        .control-group {
+            margin-bottom: 15px;
+        }
+        .control-group label {
+            display: block;
+            font-size: 13px;
+            font-weight: bold;
+            margin-bottom: 5px;
+            color: #48484a;
+        }
+        select, input[type="range"] {
+            width: 100%;
+            box-sizing: border-box;
+        }
+        .btn-stack {
+            display: flex;
+            gap: 10px;
+            margin-bottom: 10px;
+        }
+        button {
+            flex: 1;
+            background: #007aff;
+            color: white;
+            border: none;
+            padding: 8px 12px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 13px;
+            transition: background 0.2s;
+        }
+        button:hover {
+            background: #0056b3;
+        }
+        button.secondary {
+            background: #8e8e93;
+        }
+        button.secondary:hover {
+            background: #636366;
+        }
+        button.active {
+            background: #34c759;
+        }
+        canvas {
+            background: #ffffff;
+            border: 1px solid #d1d1d6;
+            border-radius: 8px;
+            width: 100%;
+            display: block;
+            cursor: crosshair;
+        }
+        .physics-bg {
+            background: #e5f1ff;
+            border-left: 4px solid #007aff;
+            padding: 12px;
+            border-radius: 0 8px 8px 0;
+            font-size: 13px;
+            line-height: 1.5;
+            margin-top: 10px;
+        }
+        .chart-title {
+            font-size: 14px;
+            font-weight: bold;
+            color: #1c1c1e;
+            margin: 5px 0;
+        }
+    </style>
+</head>
+<body>
+
+<div class="app-container">
+    <h1>终极自由交互式卷积实验室</h1>
+    
+    <div class="main-layout">
+        <!-- 左侧控制面板 -->
+        <div class="panel">
+            <h3>1. 卷积核 g(x) 配置</h3>
+            <div class="control-group">
+                <label for="kernelSelect">核函数形状类型:</label>
+                <select id="kernelSelect">
+                    <option value="gaussian">高斯核 (钟形曲线/热扩散)</option>
+                    <option value="exponential">指数核 (尖峰曲线/场屏蔽)</option>
+                    <option value="box">方波核 (矩形滤波器/滑动平均)</option>
+                </select>
+            </div>
+            <div class="control-group">
+                <label id="paramLabel" for="paramSlider">卷积核尺寸 (宽度): 40</label>
+                <input type="range" id="paramSlider" min="15" max="80" value="40">
+            </div>
+
+            <h3>2. 信号绘制模式</h3>
+            <div class="btn-stack">
+                <button id="clearSrcBtn" class="secondary">清空画布</button>
+                <button id="presetSrcBtn" class="secondary">加载预设波形</button>
+            </div>
+            <p style="font-size: 12px; color:#666; margin: 5px 0;"><strong>鼠标实时绘制：</strong>在**图一**内直接按住左键并拖动，即可像画笔一样涂鸦出连续的输入波形 $f(x)$！</p>
+
+            <h3>3. 卷积运行控制</h3>
+            <div class="control-group">
+                <button id="modeBtn">切换为：手动拖拽核</button>
+            </div>
+            <div class="btn-stack" id="autoControls">
+                <button id="playBtn">暂停动画</button>
+                <button id="resetBtn" class="secondary">重置扫描</button>
+            </div>
+            <p id="modeTip" style="font-size: 12px; color:#007aff; font-weight:bold; margin: 5px 0;">当前模式：自动循环扫描</p>
+        </div>
+
+        <!-- 右侧画布与物理背景 -->
+        <div>
+            <div class="chart-title">【图一】时域/空间域卷积过程（鼠标直接涂鸦绘制红线，可拖拽绿色卷积核）</div>
+            <canvas id="canvasTop" width="750" height="200"></canvas>
+            
+            <div class="chart-title" style="margin-top: 15px;">【图二】最终累加输出结果（蓝线跟随扫描实时“画”出卷积场结果）</div>
+            <canvas id="canvasBottom" width="750" height="200"></canvas>
+            
+            <div id="physicsDesc" class="physics-bg">
+                加载中...
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+const canvasTop = document.getElementById('canvasTop');
+const ctxTop = canvasTop.getContext('2d');
+const canvasBottom = document.getElementById('canvasBottom');
+const ctxBottom = canvasBottom.getContext('2d');
+
+const WIDTH = canvasTop.width;
+const HEIGHT = canvasTop.height;
+
+// --- 状态数据 ---
+let f_signal = new Array(WIDTH).fill(0); // 输入信号波形数组
+let totalField = new Array(WIDTH).fill(0); // 卷积结果数组
+
+let kernelX = 0;
+let isPlaying = true;
+let controlMode = 'auto'; // 'auto' 自动循环, 'manual' 手动拖拽核
+let kernelType = 'gaussian';
+let paramValue = 40; 
+
+let isDrawingSignal = false;
+let isDraggingKernel = false;
+
+const physicsBackgrounds = {
+    gaussian: `<strong>物理背景：热扩散与高斯平滑</strong><br>你在上方图一里画出的任意红线，代表某种不均匀分布的初始热量或电荷源。绿线是高斯扩散核心。在手动或自动扫描时，绿线所到之处都会把红线局部的能量向外软化晕染，最终在图二产生一个完全没有尖锐棱角、完美丝滑的总物理场。`,
+    exponential: `<strong>物理背景：汤川屏蔽势与粗糙面特征</strong><br>指数衰减核对近距离能量极其敏感，远距离急速斩断。用它去卷积你画出的粗糙波形，你会发现图二生成的蓝色输出线虽然变平滑了，但依然隐约保留了你画画时手抖产生的某些“拐点”和结构特征。`,
+    box: `<strong>物理背景：滑动窗口平均与方波去噪</strong><br>方波核在窗口内权重均等。当你手动向右拖动绿框时，它实际上在对框内部包含的红线波形计算一个几何面积平均值。图二的蓝线会非常忠实地反映出当绿框吞没或离开一个高波峰时，输出场随之阶梯式升降的过程。`
+};
+
+// --- 核函数定义 ---
+function getKernelValue(x, mu, param) {
+    if (kernelType === 'gaussian') {
+        return Math.exp(-Math.pow(x - mu, 2) / (2 * Math.pow(param, 2)));
+    } else if (kernelType === 'exponential') {
+        return Math.exp(-Math.abs(x - mu) / (param * 0.6));
+    } else if (kernelType === 'box') {
+        return Math.abs(x - mu) <= param ? 1.0 : 0.0;
+    }
+    return 0;
+}
+
+// --- 初始化默认波形（几座高斯山峰） ---
+function loadPresetSignal() {
+    f_signal.fill(0);
+    for (let x = 0; x < WIDTH; x++) {
+        f_signal[x] = 70 * Math.exp(-Math.pow(x - 200, 2) / 3000) + 
+                      110 * Math.exp(-Math.pow(x - 400, 2) / 1500) + 
+                      60 * Math.exp(-Math.pow(x - 580, 2) / 4000);
+    }
+    calculateTotalField();
+}
+
+// --- 计算全局卷积场 ---
+function calculateTotalField() {
+    totalField.fill(0);
+    // 为了防止计算量过大卡顿，对每个点进行标准离散卷积积分模拟
+    for (let x = 0; x < WIDTH; x++) {
+        let sum = 0;
+        let weightSum = 0;
+        // 优化：只计算核函数有效半径内的贡献
+        let kRadius = paramValue * 3;
+        let start = Math.max(0, x - kRadius);
+        let end = Math.min(WIDTH, x + kRadius);
+        
+        for (let tau = start; tau < end; tau++) {
+            let kv = getKernelValue(x, tau, paramValue);
+            sum += f_signal[tau] * kv;
+            weightSum += kv;
+        }
+        // 进行合理的归一化缩放，防止波形溢出画布
+        totalField[x] = weightSum > 0 ? (sum / weightSum) * (sum > 0 ? 1 : 0) : 0;
+        
+        // 补偿幅度：使其视觉高度与输入波形协调
+        let maxInput = Math.max(...f_signal, 1);
+        let maxOut = Math.max(...totalField, 1);
+        totalField[x] = totalField[x] * (maxInput / maxOut) * 0.9;
+    }
+}
+
+// --- 鼠标/触控交互事件处理 ---
+function getMousePos(canvas, e) {
+    const rect = canvas.getBoundingClientRect();
+    return {
+        x: Math.floor((e.clientX - rect.left) * (WIDTH / rect.width)),
+        y: Math.floor((e.clientY - rect.top) * (HEIGHT / rect.height))
+    };
+}
+
+canvasTop.addEventListener('mousedown', (e) => {
+    const pos = getMousePos(canvasTop, e);
+    const baseLine = HEIGHT - 30;
+
+    // 如果处于手动模式，且点击位置靠近当前绿色核的中心，触发“拖拽卷积核”
+    if (controlMode === 'manual' && Math.abs(pos.x - kernelX) < 25) {
+        isDraggingKernel = true;
+    } else {
+        // 否则，触发“涂鸦输入信号”
+        isDrawingSignal = true;
+        f_signal[pos.x] = Math.max(0, baseLine - pos.y);
+        calculateTotalField();
+    }
+});
+
+canvasTop.addEventListener('mousemove', (e) => {
+    const pos = getMousePos(canvasTop, e);
+    const baseLine = HEIGHT - 30;
+
+    if (isDraggingKernel) {
+        // 限制拖拽边界
+        kernelX = Math.max(0, Math.min(WIDTH - 1, pos.x));
+    } else if (isDrawingSignal) {
+        // 动态绘制输入信号波形
+        if (pos.x >= 0 && pos.x < WIDTH) {
+            f_signal[pos.x] = Math.max(0, Math.min(HEIGHT - 40, baseLine - pos.y));
+            
+            // 简单的插值润滑，防止鼠标移动过快时线条断开
+            let idx = pos.x;
+            for(let i=-3; i<=3; i++){
+                if(idx+i >= 0 && idx+i < WIDTH) {
+                    f_signal[idx+i] = Math.max(f_signal[idx+i], (baseLine - pos.y) * (1 - Math.abs(i)*0.2));
+                }
+            }
+            calculateTotalField();
+        }
+    }
+});
+
+window.addEventListener('mouseup', () => {
+    isDrawingSignal = false;
+    isDraggingKernel = false;
+});
+
+// --- 主渲染管线 ---
+function renderLoop() {
+    const baseTop = HEIGHT - 30;
+    const baseBottom = HEIGHT - 30;
+
+    // 【渲染图一：输入与扫描空间】
+    ctxTop.clearRect(0, 0, WIDTH, HEIGHT);
+    
+    // 绘制灰色零基准线
+    ctxTop.strokeStyle = '#e5e5ea'; ctxTop.lineWidth = 1;
+    ctxTop.beginPath(); ctxTop.moveTo(0, baseTop); ctxTop.lineTo(WIDTH, baseTop); ctxTop.stroke();
+
+    // 绘制输入信号 f(x) —— 红色实线连续波形
+    ctxTop.strokeStyle = '#ff3b30'; ctxTop.lineWidth = 2.5;
+    ctxTop.beginPath();
+    for (let x = 0; x < WIDTH; x++) {
+        if (x === 0) ctxTop.moveTo(x, baseTop - f_signal[x]);
+        else ctxTop.lineTo(x, baseTop - f_signal[x]);
+    }
+    ctxTop.stroke();
+
+    // 绘制当前位置的卷积核 g(x) 形状 —— 绿色线
+    ctxTop.strokeStyle = '#34c759'; ctxTop.lineWidth = 2;
+    ctxTop.beginPath();
+    for (let x = 0; x < WIDTH; x++) {
+        let y = 50 * getKernelValue(x, kernelX, paramValue);
+        if (x === 0) ctxTop.moveTo(x, baseTop - y);
+        else ctxTop.lineTo(x, baseTop - y);
+    }
+    ctxTop.stroke();
+
+    // 扫描联动中轴虚线
+    ctxTop.strokeStyle = isDraggingKernel ? '#ff9500' : 'rgba(52, 199, 89, 0.4)';
+    ctxTop.setLineDash([4, 3]);
+    ctxTop.beginPath(); ctxTop.moveTo(kernelX, 0); ctxTop.lineTo(kernelX, HEIGHT); ctxTop.stroke();
+    ctxTop.setLineDash([]);
+
+    // 绿核中心控制圆点
+    ctxTop.fillStyle = isDraggingKernel ? '#ff9500' : '#34c759';
+    ctxTop.beginPath(); ctxTop.arc(kernelX, baseTop, 6, 0, Math.PI * 2); ctxTop.fill();
+
+
+    // 【渲染图二：卷积结果输出空间】
+    ctxBottom.clearRect(0, 0, WIDTH, HEIGHT);
+    
+    // 基准线
+    ctxBottom.strokeStyle = '#e5e5ea';
+    ctxBottom.beginPath(); ctxBottom.moveTo(0, baseBottom); ctxBottom.lineTo(WIDTH, baseBottom); ctxBottom.stroke();
+
+    // 绘制卷积输出结果曲线 h(x) —— 蓝色实线
+    ctxBottom.strokeStyle = '#007aff'; ctxBottom.lineWidth = 3;
+    ctxBottom.beginPath();
+    
+    // 如果是自动模式，只画到当前指针处；如果是手动拖拽模式，则展示全貌
+    let renderLimit = (controlMode === 'auto') ? kernelX : WIDTH;
+    for (let x = 0; x < renderLimit; x++) {
+        if (x === 0) ctxBottom.moveTo(x, baseBottom - totalField[x]);
+        else ctxBottom.lineTo(x, baseBottom - totalField[x]);
+    }
+    ctxBottom.stroke();
+
+    // 绘制同步位置指示虚线与交点
+    ctxBottom.strokeStyle = 'rgba(0, 122, 255, 0.3)';
+    ctxBottom.setLineDash([4, 3]);
+    ctxBottom.beginPath(); ctxBottom.moveTo(kernelX, 0); ctxBottom.lineTo(kernelX, HEIGHT); ctxBottom.stroke();
+    ctxBottom.setLineDash([]);
+    
+    ctxBottom.fillStyle = '#007aff';
+    ctxBottom.beginPath(); ctxBottom.arc(kernelX, baseBottom - totalField[Math.floor(kernelX)], 5, 0, Math.PI * 2); ctxBottom.fill();
+
+    // --- 自动模式下的状态推进 ---
+    if (controlMode === 'auto' && isPlaying) {
+        kernelX += 2;
+        if (kernelX >= WIDTH) kernelX = 0;
+    }
+
+    requestAnimationFrame(renderLoop);
+}
+
+// --- 控制面板事件联动 ---
+document.getElementById('kernelSelect').addEventListener('change', (e) => {
+    kernelType = e.target.value;
+    calculateTotalField();
+    document.getElementById('physicsDesc').innerHTML = physicsBackgrounds[kernelType];
+});
+
+const paramSlider = document.getElementById('paramSlider');
+const paramLabel = document.getElementById('paramLabel');
+paramSlider.addEventListener('input', (e) => {
+    paramValue = parseInt(e.target.value);
+    paramLabel.innerText = `卷积核尺寸 (宽度): ${paramValue}`;
+    calculateTotalField();
+});
+
+const modeBtn = document.getElementById('modeBtn');
+const autoControls = document.getElementById('autoControls');
+const modeTip = document.getElementById('modeTip');
+
+modeBtn.addEventListener('click', () => {
+    if (controlMode === 'auto') {
+        controlMode = 'manual';
+        isPlaying = false;
+        modeBtn.innerText = '切换为：自动循环扫描';
+        modeBtn.classList.add('active');
+        autoControls.style.display = 'none';
+        modeTip.innerText = '当前模式：👋 手动拖拽核（在上图拖拽绿色圆点）';
+        modeTip.style.color = '#ff9500';
+    } else {
+        controlMode = 'auto';
+        isPlaying = true;
+        modeBtn.innerText = '切换为：手动拖拽核';
+        modeBtn.classList.remove('active');
+        autoControls.style.display = 'flex';
+        modeTip.innerText = '当前模式：🤖 自动循环扫描';
+        modeTip.style.color = '#34c759';
+    }
+});
+
+document.getElementById('playBtn').addEventListener('click', (e) => {
+    isPlaying = !isPlaying;
+    e.target.innerText = isPlaying ? '暂停动画' : '播放动画';
+});
+
+document.getElementById('resetBtn').addEventListener('click', () => { kernelX = 0; });
+document.getElementById('clearSrcBtn').addEventListener('click', () => { f_signal.fill(0); totalField.fill(0); });
+document.getElementById('presetSrcBtn').addEventListener('click', loadPresetSignal);
+
+// --- 初始化实验室 ---
+loadPresetSignal();
+document.getElementById('physicsDesc').innerHTML = physicsBackgrounds[kernelType];
+renderLoop();
+</script>
+
+</body>
+</html>
