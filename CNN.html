@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CNN 二维卷积直观物理实验室</title>
+    <style>
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background-color: #f4f6f9;
+            color: #333;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+        }
+        .app-container {
+            max-width: 1200px;
+            width: 100%;
+            background: white;
+            padding: 25px;
+            border-radius: 16px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.05);
+        }
+        h1 {
+            text-align: center;
+            margin-top: 0;
+            color: #1c1c1e;
+            font-size: 24px;
+        }
+        .subtitle {
+            text-align: center;
+            color: #666;
+            font-size: 14px;
+            margin-bottom: 20px;
+        }
+        .main-layout {
+            display: grid;
+            grid-template-columns: 1fr;
+            gap: 20px;
+        }
+        @media (min-width: 900px) {
+            .main-layout {
+                grid-template-columns: 280px 1fr;
+            }
+        }
+        .panel {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 8px;
+            border: 1px solid #e5e5ea;
+        }
+        .panel h3 {
+            margin-top: 0;
+            border-bottom: 2px solid #34c759;
+            padding-bottom: 5px;
+            font-size: 15px;
+        }
+        .control-group {
+            margin-bottom: 15px;
+        }
+        .control-group label {
+            display: block;
+            font-size: 13px;
+            font-weight: bold;
+            margin-bottom: 5px;
+            color: #48484a;
+        }
+        select {
+            width: 100%;
+            padding: 6px;
+            border-radius: 4px;
+            border: 1px solid #d1d1d6;
+        }
+        .btn-stack {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            margin-top: 10px;
+        }
+        button {
+            background: #34c759;
+            color: white;
+            border: none;
+            padding: 8px 12px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 13px;
+            font-weight: bold;
+        }
+        button:hover {
+            background: #28a745;
+        }
+        button.secondary {
+            background: #8e8e93;
+        }
+        button.secondary:hover {
+            background: #636366;
+        }
+        .workspace {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 20px;
+            justify-content: center;
+        }
+        .canvas-container {
+            text-align: center;
+        }
+        .canvas-title {
+            font-size: 13px;
+            font-weight: bold;
+            margin-bottom: 5px;
+            color: #1c1c1e;
+        }
+        canvas {
+            background: #fafafa;
+            border: 1px solid #d1d1d6;
+            border-radius: 8px;
+            cursor: crosshair;
+        }
+        .physics-bg {
+            background: #f0f9eb;
+            border-left: 4px solid #34c759;
+            padding: 12px;
+            border-radius: 0 8px 8px 0;
+            font-size: 13px;
+            line-height: 1.5;
+            margin-top: 20px;
+        }
+        .matrix-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 5px;
+            font-family: monospace;
+            font-size: 12px;
+            text-align: center;
+        }
+        .matrix-table td {
+            border: 1px solid #d1d1d6;
+            padding: 4px;
+            background: white;
+            width: 33.3%;
+        }
+    </style>
+</head>
+<body>
+
+<div class="app-container">
+    <h1>CNN 二维空间卷积直观实验室</h1>
+    <div class="subtitle">观察镜 $g(m,n)$ 如何在主舞台 $f(i,j)$ 上搜寻并筛选出特定的几何结构</div>
+
+    <div class="main-layout">
+        <!-- 控制面板 -->
+        <div class="panel">
+            <h3>1. 配置观察镜 g(m,n)</h3>
+            <div class="control-group">
+                <label for="kernelPreset">选择经典特征滤波器:</label>
+                <select id="kernelPreset">
+                    <option value="vertical">垂直边缘探测器</option>
+                    <option value="horizontal">水平边缘探测器</option>
+                    <option value="outline">轮廓/拉普拉斯算子</option>
+                    <option value="sharpen">图像锐化核</option>
+                </select>
+            </div>
+            
+            <label style="font-size: 13px; font-weight: bold; color: #48484a;">当前探测器权重矩阵:</label>
+            <table class="matrix-table" id="matrixDisplay">
+                <tr><td>-1</td><td>0</td><td>1</td></tr>
+                <tr><td>-2</td><td>0</td><td>2</td></tr>
+                <tr><td>-1</td><td>0</td><td>1</td></tr>
+            </table>
+
+            <h3>2. 主舞台 f(i,j) 绘制</h3>
+            <p style="font-size: 12px; color:#666; margin: 5px 0;">可以在左图内**按住左键拖拽**，自由绘制白色线条作为自定义形状。</p>
+            <div class="btn-stack">
+                <button id="resetImageBtn" class="secondary">加载预设十字图案</button>
+                <button id="clearImageBtn" class="secondary">清空主舞台</button>
+            </div>
+
+            <h3>3. 卷积运行模式</h3>
+            <div class="btn-stack">
+                <button id="toggleModeBtn">切换为：👋 手动拖拽镜片</button>
+            </div>
+            <p id="modeTip" style="font-size: 12px; color:#34c759; font-weight:bold; margin-top: 10px;">当前状态：🤖 自动扫描中</p>
+        </div>
+
+        <!-- 画布工作区 -->
+        <div>
+            <div class="workspace">
+                <div class="canvas-container">
+                    <div class="canvas-title">【图一】主舞台 $f(i,j)$ (输入图像 + 绿色观察镜)</div>
+                    <canvas id="canvasInput" width="360" height="360"></canvas>
+                </div>
+                <div class="canvas-container">
+                    <div class="canvas-title">【图二】输出特征图 $h(i,j)$ (激活响应强度)</div>
+                    <canvas id="canvasOutput" width="360" height="360"></canvas>
+                </div>
+            </div>
+
+            <div id="physicsDesc" class="physics-bg">
+                <strong>物理机制直观解读：</strong><br>
+                当绿色的 3x3 “观察镜”滑过图像时，它在对局部区域做点积累加。如果当前区域刚好包含一条**垂直的明暗边界**，左边的负权重与暗区相乘，右边的正权重与亮区相乘，叠加后将输出一个**极大的正值（或极小的负值，取绝对值后为强响应）**。因此在右侧特征图中会点亮一条璀璨的白线，而平坦的纯黑或纯白区域则会完全隐匿。
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+const canvasInput = document.getElementById('canvasInput');
+const ctxInput = canvasInput.getContext('2d');
+const canvasOutput = document.getElementById('canvasOutput');
+const ctxOutput = canvasOutput.getContext('2d');
+
+// 将 360x360 划分为 30x30 的大像素网格，方便肉眼直观观察矩阵交互
+const GRID_SIZE = 30; 
+const COLS = canvasInput.width / GRID_SIZE; // 12
+const ROWS = canvasInput.height / GRID_SIZE; // 12
+
+// 数据状态
+let imageMatrix = Array.from({ length: ROWS }, () => new Array(COLS).fill(0));
+let featureMap = Array.from({ length: ROWS }, () => new Array(COLS).fill(0));
+
+// 观察镜中心坐标位置
+let kernelI = 1;
+let kernelJ = 1;
+
+let isPlaying = true;
+let isDrawing = false;
+let isDraggingKernel = false;
+
+// 预设滤波器核 (3x3)
+const kernels = {
+    vertical: [
+        [-1, 0, 1],
+        [-2, 0, 2],
+        [-1, 0, 1]
+    ],
+    horizontal: [
+        [-1, -2, -1],
+        [ 0,  0,  0],
+        [ 1,  2,  1]
+    ],
+    outline: [
+        [-1, -1, -1],
+        [-1,  8, -1],
+        [-1, -1, -1]
+    ],
+    sharpen: [
+        [ 0, -1,  0],
+        [-1,  5, -1],
+        [ 0, -1,  0]
+    ]
+};
+let activeKernel = kernels.vertical;
+
+const descriptions = {
+    vertical: `<strong>垂直边缘探测器 (Sobel-X)：</strong>专门寻找图像中的垂直分界线。尝试在左图画一条垂直垂直线和一条水平线，你会发现只有垂直线在右图被“点亮”激活动态显现。`,
+    horizontal: `<strong>水平边缘探测器 (Sobel-Y)：</strong>对横向阶跃信号极度敏感。只有当主舞台出现横向的纹理或边界时，观察镜才会传回高强度的激活信号。`,
+    outline: `<strong>轮廓探测器 (Laplacian)：</strong>全向拉普拉斯算子。它在平坦区域（无论纯黑纯白）输出均为0，只有在像素发生突变的物体的边缘交叉处，才会产生剧烈响应，勾勒出物体的孤立外轮廓。`,
+    sharpen: `<strong>图像锐化核：</strong>中心权重极高，周围为负。它能够放大中心像素与周围像素的落差，使得模糊的特征图边缘在通过它之后变得更加分明。`
+};
+
+// 加载默认十字架图案
+function loadPresetImage() {
+    for(let i=0; i<ROWS; i++) {
+        for(let j=0; j<COLS; j++) {
+            // 画一个宽为2格的十字架
+            if(Math.abs(i - ROWS/2) < 1.5 || Math.abs(j - COLS/2) < 1.5) {
+                imageMatrix[i][j] = 255;
+            } else {
+                imageMatrix[i][j] = 0;
+            }
+        }
+    }
+    calculateFullConvolution();
+}
+
+// 执行全图二维卷积计算
+function calculateFullConvolution() {
+    for (let i = 0; i < ROWS; i++) {
+        for (let j = 0; j < COLS; j++) {
+            let sum = 0;
+            // 互相关计算 (Cross-correlation形式，即CNN常规模式)
+            for (let m = -1; m <= 1; m++) {
+                for (let n = -1; n <= 1; n++) {
+                    let imgI = i + m;
+                    let imgJ = j + n;
+                    // 边界填充：零填充 (Zero Padding)
+                    let val = 0;
+                    if (imgI >= 0 && imgI < ROWS && imgJ >= 0 && imgJ < COLS) {
+                        val = imageMatrix[imgI][imgJ];
+                    }
+                    sum += val * activeKernel[m + 1][n + 1];
+                }
+            }
+            // 转换为视觉亮度：求绝对值并做适当比例放大，防止超出[0, 255]
+            featureMap[i][j] = Math.min(255, Math.abs(sum));
+        }
+    }
+}
+
+// 渲染管线
+function render() {
+    // 1. 清空并绘制主舞台图像
+    ctxInput.clearRect(0, 0, canvasInput.width, canvasInput.height);
+    for(let i=0; i<ROWS; i++) {
+        for(let j=0; j<COLS; j++) {
+            let val = imageMatrix[i][j];
+            ctxInput.fillStyle = `rgb(${val}, ${val}, ${val})`;
+            ctxInput.fillRect(j * GRID_SIZE, i * GRID_SIZE, GRID_SIZE, GRID_SIZE);
+            
+            // 绘制网格线
+            ctxInput.strokeStyle = "#2c2c2e";
+            ctxInput.lineWidth = 0.5;
+            ctxInput.strokeRect(j * GRID_SIZE, i * GRID_SIZE, GRID_SIZE, GRID_SIZE);
+        }
+    }
+
+    // 2. 绘制特征图结果
+    ctxOutput.clearRect(0, 0, canvasOutput.width, canvasOutput.height);
+    for(let i=0; i<ROWS; i++) {
+        for(let j=0; j<COLS; j++) {
+            // 如果是自动扫描模式，未扫描到的地方先隐去，展示动态画图感
+            if (isPlaying && (i > kernelI || (i === kernelI && j > kernelJ))) {
+                continue;
+            }
+            let val = featureMap[i][j];
+            // 用亮蓝色代表CNN特征图被激活
+            ctxOutput.fillStyle = `rgb(${val*0.2}, ${val*0.7}, ${val})`;
+            ctxOutput.fillRect(j * GRID_SIZE, i * GRID_SIZE, GRID_SIZE, GRID_SIZE);
+            
+            ctxOutput.strokeStyle = "#2c2c2e";
+            ctxOutput.strokeRect(j * GRID_SIZE, i * GRID_SIZE, GRID_SIZE, GRID_SIZE);
+        }
+    }
+
+    // 3. 在图一和图二上同步高亮绘制 3x3 绿色观察镜框
+    ctxInput.strokeStyle = "#34c759";
+    ctxInput.lineWidth = 3;
+    ctxInput.strokeRect((kernelJ - 1) * GRID_SIZE, (kernelI - 1) * GRID_SIZE, GRID_SIZE * 3, GRID_SIZE * 3);
+    
+    // 给镜片视觉半透明中心着色
+    ctxInput.fillStyle = "rgba(52, 199, 89, 0.2)";
+    ctxInput.fillRect((kernelJ - 1) * GRID_SIZE, (kernelI - 1) * GRID_SIZE, GRID_SIZE * 3, GRID_SIZE * 3);
+
+    ctxOutput.strokeStyle = "#007aff";
+    ctxOutput.lineWidth = 2;
+    ctxOutput.strokeRect(kernelJ * GRID_SIZE, kernelI * GRID_SIZE, GRID_SIZE, GRID_SIZE);
+
+    // 自动扫描逻辑推进
+    if (isPlaying) {
+        kernelJ++;
+        if (kernelJ >= COLS - 1) {
+            kernelJ = 1;
+            kernelI++;
+            if (kernelI >= ROWS - 1) {
+                kernelI = 1;
+            }
+        }
+    }
+}
+
+// 循环时钟
+function loop() {
+    render();
+    setTimeout(loop, isPlaying ? 180 : 30); // 降低自动扫描速度以供人眼捕捉
+}
+
+// 交互坐标解析
+function getGridPos(canvas, e) {
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    return {
+        j: Math.floor(x / (rect.width / COLS)),
+        i: Math.floor(y / (rect.height / ROWS))
+    };
+}
+
+// 事件监听
+canvasInput.addEventListener('mousedown', (e) => {
+    const pos = getGridPos(canvasInput, e);
+    // 判断是否点在了当前镜片的 3x3 范围内
+    if (!isPlaying && Math.abs(pos.i - kernelI) <= 1 && Math.abs(pos.j - kernelJ) <= 1) {
+        isDraggingKernel = true;
+    } else {
+        isDrawing = true;
+        if(pos.i >= 0 && pos.i < ROWS && pos.j >= 0 && pos.j < COLS) {
+            imageMatrix[pos.i][pos.j] = imageMatrix[pos.i][pos.j] === 255 ? 0 : 255;
+            calculateFullConvolution();
+        }
+    }
+});
+
+canvasInput.addEventListener('mousemove', (e) => {
+    const pos = getGridPos(canvasInput, e);
+    if (isDraggingKernel) {
+        // 限制镜片中心不要冲出边缘
+        kernelI = Math.max(1, Math.min(ROWS - 2, pos.i));
+        kernelJ = Math.max(1, Math.min(COLS - 2, pos.j));
+    } else if (isDrawing) {
+        if(pos.i >= 0 && pos.i < ROWS && pos.j >= 0 && pos.j < COLS) {
+            imageMatrix[pos.i][pos.j] = 255; // 拖动时刷成纯白
+            calculateFullConvolution();
+        }
+    }
+});
+
+window.addEventListener('mouseup', () => {
+    isDrawing = false;
+    isDraggingKernel = false;
+});
+
+// 面板UI同步
+document.getElementById('kernelPreset').addEventListener('change', (e) => {
+    activeKernel = kernels[e.target.value];
+    
+    // 更新显示权重数字表格
+    const cells = document.getElementById('matrixDisplay').getElementsByTagName('td');
+    let idx = 0;
+    for(let m=0; m<3; m++) {
+        for(let n=0; n<3; n++) {
+            cells[idx].innerText = activeKernel[m][n];
+            idx++;
+        }
+    }
+    calculateFullConvolution();
+    document.getElementById('physicsDesc').innerHTML = descriptions[e.target.value];
+});
+
+const toggleModeBtn = document.getElementById('toggleModeBtn');
+const modeTip = document.getElementById('modeTip');
+toggleModeBtn.addEventListener('click', () => {
+    isPlaying = !isPlaying;
+    if(!isPlaying) {
+        toggleModeBtn.innerText = '切换为：🤖 自动循环扫描';
+        toggleModeBtn.style.background = '#007aff';
+        modeTip.innerText = '当前状态：👋 手动拖拽镜片（可在左图拖拽绿框中心）';
+        modeTip.style.color = '#007aff';
+    } else {
+        toggleModeBtn.innerText = '切换为：👋 手动拖拽镜片';
+        toggleModeBtn.style.background = '#34c759';
+        modeTip.innerText = '当前状态：🤖 自动扫描中';
+        modeTip.style.color = '#34c759';
+    }
+});
+
+document.getElementById('resetImageBtn').addEventListener('click', loadPresetImage);
+document.getElementById('clearImageBtn').addEventListener('click', () => {
+    imageMatrix.forEach(row => row.fill(0));
+    calculateFullConvolution();
+});
+
+// 启动
+loadPresetImage();
+loop();
+</script>
+
+</body>
+</html>
