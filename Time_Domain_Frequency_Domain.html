@@ -1,0 +1,238 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>3D 傅里叶变换交互式可视化</title>
+    <!-- 引入 Plotly.js 用于 3D 绘图 -->
+    <script src="https://cdn.plot.ly/plotly-2.24.1.min.js"></script>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+            background-color: #f5f5f7;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+        h2 {
+            margin-bottom: 10px;
+            color: #333;
+        }
+        #controls {
+            background: white;
+            padding: 15px 30px;
+            border-radius: 8px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+            margin-bottom: 20px;
+            display: flex;
+            align-items: center;
+            gap: 20px;
+            width: 80%;
+            max-width: 800px;
+        }
+        .slider-container {
+            flex-grow: 1;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+        }
+        input[type=range] {
+            flex-grow: 1;
+        }
+        #plot-container {
+            width: 90vw;
+            height: 75vh;
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+        }
+        .info {
+            font-size: 14px;
+            color: #666;
+            margin-top: 5px;
+        }
+    </style>
+</head>
+<body>
+
+    <h2>傅里叶分析 3D 交互可视化 (时域与频域)</h2>
+    
+    <div id="controls">
+        <div class="slider-container">
+            <label for="harmonic-slider"><b>合成最高谐波阶数:</b></label>
+            <input type="range" id="harmonic-slider" min="1" max="11" step="2" value="11">
+            <span id="harmonic-value">11</span>
+        </div>
+        <div class="info">鼠标左键拖拽可旋转视角，滚轮缩放</div>
+    </div>
+
+    <div id="plot-container"></div>
+
+    <script>
+        // 预定义颜色，对应图片中的各分量波形颜色
+        const colors = {
+            1: '#dc3545',  // 红
+            3: '#ffc107',  // 黄
+            5: '#28a745',  // 绿
+            7: '#007bff',  // 蓝
+            9: '#17a2b8',  // 青
+            11: '#6f42c1', // 紫
+            sum: '#000000',// 黑色合成波
+            plane: 'rgba(200, 200, 200, 0.2)'
+        };
+
+        const harmonicsList = [1, 3, 5, 7, 9, 11];
+        const tMax = 2 * Math.PI;
+        const tSteps = 200;
+        
+        // 生成时间轴数据
+        const tArr = [];
+        for(let i=0; i<=tSteps; i++) {
+            tArr.push((i / tSteps) * tMax);
+        }
+
+        function drawFourier() {
+            const maxHarmonic = parseInt(document.getElementById('harmonic-slider').value);
+            document.getElementById('harmonic-value').innerText = maxHarmonic;
+            
+            const data = [];
+
+            // 1. 计算并绘制各个正弦分量波形
+            // 频域轴位置：f = 1, 3, 5, 7, 9, 11
+            harmonicsList.forEach(h => {
+                // 如果当前分量超出了滑块选择的最大阶数，则隐藏（通过设置透明度或不渲染）
+                const opacity = h <= maxHarmonic ? 0.9 : 0.05; // 未启用的变淡或隐藏
+                
+                const xData = tArr; // 时域轴
+                const yData = Array(tArr.length).fill(h); // 频域轴 (固定在对应的频率刻度上)
+                const zData = tArr.map(t => (4 / Math.PI) * (1 / h) * Math.sin(h * t)); // 振幅
+
+                data.push({
+                    type: 'scatter3d',
+                    mode: 'lines',
+                    x: xData,
+                    y: yData,
+                    z: zData,
+                    line: { width: 4, color: colors[h] },
+                    opacity: opacity,
+                    name: `分量 f=${h}`
+                });
+
+                // 2. 绘制频域脉冲冲激响应（带箭头的彩色柱子）
+                if (h <= maxHarmonic) {
+                    const amp = (4 / Math.PI) * (1 / h);
+                    data.push({
+                        type: 'scatter3d',
+                        mode: 'lines+markers',
+                        x: [tMax, tMax], // 放在时域末尾的横截面上
+                        y: [h, h],
+                        z: [0, amp],
+                        line: { width: 6, color: colors[h] },
+                        marker: { size: 5, symbol: 'cone', angle: 0 },
+                        showlegend: false
+                    });
+                }
+            });
+
+            // 3. 计算并绘制时域黑色的合成波 (前方时域投影)
+            const sumZData = tArr.map(t => {
+                let sum = 0;
+                harmonicsList.forEach(h => {
+                    if (h <= maxHarmonic) {
+                        sum += (4 / Math.PI) * (1 / h) * Math.sin(h * t);
+                    }
+                });
+                return sum;
+            });
+
+            // 黑色合成波放在频域轴 y = 0 的地方
+            data.push({
+                type: 'scatter3d',
+                mode: 'lines',
+                x: tArr,
+                y: Array(tArr.length).fill(0), 
+                z: sumZData,
+                line: { width: 5, color: colors.sum },
+                name: '时域合成信号'
+            });
+
+            // 4. 绘制右侧频域投影幕布（总频谱包络线）
+            // 在时域轴的终点 tMax 处建立一个频域投影面
+            const freqY = [];
+            const freqZ = [];
+            harmonicsList.forEach(h => {
+                if(h <= maxHarmonic) {
+                    freqY.push(h);
+                    freqZ.push((4 / Math.PI) * (1 / h));
+                }
+            });
+
+            // 绘制频域的包络线（右侧白色/浅灰色背景板上的黑色线条）
+            data.push({
+                type: 'scatter3d',
+                mode: 'lines',
+                x: Array(freqY.length).fill(tMax),
+                y: freqY,
+                z: freqZ,
+                line: { width: 4, color: '#333', shape: 'hv' }, // 阶梯状或直连，这里用直连模拟频谱图
+                name: '频域总谱线'
+            });
+
+            // 5. 辅助面：右侧频域幕布投影背景
+            data.push({
+                type: 'mesh3d',
+                x: [tMax, tMax, tMax, tMax],
+                y: [0, 12, 12, 0],
+                z: [-0.5, -0.5, 1.5, 1.5],
+                color: 'rgba(220, 220, 220, 0.3)',
+                showlegend: false
+            });
+
+            // 布局配置，调整相机视角以高度逼近原图的3D透视感
+            const layout = {
+                margin: { l: 0, r: 0, b: 0, t: 0 },
+                scene: {
+                    camera: {
+                        // 调整此处坐标可以改变初始观察视角
+                        eye: { x: 1.8, y: -1.4, z: 1.0 },
+                        up: { x: 0, y: 0, z: 1 }
+                    },
+                    xaxis: {
+                        title: '时域 Time (t)',
+                        range: [0, tMax + 0.5],
+                        backgroundcolor: "rgb(255, 255, 255)",
+                        showbackground: true,
+                        gridcolor: "rgb(230, 230, 230)"
+                    },
+                    yaxis: {
+                        title: '频域 Frequency (f)',
+                        range: [0, 12],
+                        tickvals: [1, 3, 5, 7, 9, 11],
+                        backgroundcolor: "rgb(245, 245, 245)",
+                        showbackground: true,
+                        gridcolor: "rgb(210, 210, 210)"
+                    },
+                    zaxis: {
+                        title: '振幅 Amplitude',
+                        range: [-1.5, 1.5],
+                        backgroundcolor: "rgb(255, 255, 255)",
+                        showbackground: true,
+                        gridcolor: "rgb(230, 230, 230)"
+                    }
+                },
+                showlegend: true,
+                legend: { x: 0.1, y: 0.9 }
+            };
+
+            Plotly.newPlot('plot-container', data, layout, {responsive: true});
+        }
+
+        // 监听滑块事件
+        document.getElementById('harmonic-slider').addEventListener('input', drawFourier);
+
+        // 首次加载初始化渲染
+        drawFourier();
+    </script>
+</body>
+</html>
