@@ -1,0 +1,715 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>长短程势能交互演示 - 物理物理建模版</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+    }
+    body {
+      background-color: #0b0f19;
+      color: #e2e8f0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+      overflow: hidden;
+    }
+    header {
+      padding: 10px 20px;
+      background: #111827;
+      border-bottom: 1px solid #1f2937;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 10;
+    }
+    h1 {
+      font-size: 1.1rem;
+      color: #38bdf8;
+      font-weight: 600;
+    }
+    .controls {
+      display: flex;
+      gap: 20px;
+      align-items: center;
+    }
+    .control-group {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 0.85rem;
+    }
+    select, input[type="range"] {
+      background: #1f2937;
+      color: #f3f4f6;
+      border: 1px solid #374151;
+      padding: 4px 8px;
+      border-radius: 4px;
+      outline: none;
+      cursor: pointer;
+    }
+    select:focus {
+      border-color: #38bdf8;
+    }
+    .main-container {
+      display: flex;
+      flex: 1;
+      width: 100%;
+      height: calc(100vh - 50px);
+    }
+    .panel-left {
+      flex: 1.1;
+      position: relative;
+      border-right: 1px solid #1f2937;
+      touch-action: none;
+    }
+    .panel-right {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      padding: 10px;
+      background: #0d1322;
+      overflow-y: auto;
+    }
+    .panel-title {
+      position: absolute;
+      top: 10px;
+      left: 15px;
+      font-size: 0.85rem;
+      color: #94a3b8;
+      pointer-events: none;
+      z-index: 5;
+    }
+    .sub-panel {
+      position: relative;
+      background: #111827;
+      border: 1px solid #1f2937;
+      border-radius: 8px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+    }
+    .sub-title {
+      font-size: 0.8rem;
+      color: #38bdf8;
+      margin-bottom: 6px;
+      font-weight: 600;
+    }
+    canvas {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    
+    /* 物理实体说明 */
+    .physics-tag {
+      position: absolute;
+      bottom: 12px;
+      left: 15px;
+      background: rgba(17, 24, 39, 0.85);
+      border: 1px solid #374151;
+      padding: 6px 12px;
+      border-radius: 6px;
+      font-size: 0.8rem;
+      color: #cbd5e1;
+      pointer-events: none;
+    }
+
+    /* 实时数据卡片 */
+    .data-cards {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+    .card {
+      background: #1f2937;
+      padding: 6px 8px;
+      border-radius: 5px;
+      border-left: 3px solid #ccc;
+    }
+    .card.short { border-color: #f43f5e; }
+    .card.full { border-color: #38bdf8; }
+    .card.long { border-color: #a855f7; }
+    .card-label { font-size: 0.7rem; color: #94a3b8; }
+    .card-val { font-size: 0.9rem; font-weight: bold; margin-top: 2px; }
+
+    /* 精确计算步骤面板 */
+    .calc-steps {
+      font-family: 'Courier New', Courier, monospace;
+      font-size: 0.75rem;
+      background: #090d16;
+      padding: 8px;
+      border-radius: 4px;
+      border: 1px solid #1e293b;
+      color: #a7f3d0;
+      line-height: 1.4;
+    }
+    .calc-line { margin-bottom: 3px; }
+    .calc-highlight { color: #f59e0b; }
+
+    .legend {
+      display: flex;
+      gap: 12px;
+      font-size: 0.75rem;
+      margin-top: 4px;
+      justify-content: flex-end;
+    }
+    .legend-item { display: flex; align-items: center; gap: 4px; }
+    .legend-color { width: 10px; height: 10px; border-radius: 2px; }
+  </style>
+</head>
+<body>
+
+  <header>
+    <h1>长短程势能交互演示 - 物理模型增强版</h1>
+    <div class="controls">
+      <div class="control-group">
+        <label for="interactionType">相互作用类型：</label>
+        <select id="interactionType">
+          <option value="coulomb">库仑作用 (离子-离子, 1/r, α=1)</option>
+          <option value="dipole">偶极-偶极作用 (极性分子, 1/r³, α=3)</option>
+          <option value="dispersion">范德华色散力 (中性原子, 1/r⁶, α=6)</option>
+        </select>
+      </div>
+      <div class="control-group">
+        <label for="cutoffRange">截断半径 (rc)：<span id="cutoffVal">150</span>px</label>
+        <input type="range" id="cutoffRange" min="80" max="240" value="150">
+      </div>
+    </div>
+  </header>
+
+  <div class="main-container">
+    <!-- 左侧：粒子物理空间 -->
+    <div class="panel-left" id="spacePanel">
+      <div class="panel-title">物理空间交互区（拖动移动粒子/分子）</div>
+      <canvas id="spaceCanvas"></canvas>
+      <div class="physics-tag" id="physicsDesc">物理对象：Na⁺ 阳离子与 Cl⁻ 阴离子</div>
+    </div>
+
+    <!-- 右侧：计算与图像分析区 -->
+    <div class="panel-right">
+      
+      <!-- 1. 实时数值对比 -->
+      <div class="sub-panel">
+        <div class="sub-title">实时能量数值对比 (间距 r = <span id="distVal">0</span> px)</div>
+        <div class="data-cards">
+          <div class="card short">
+            <div class="card-label">仅短程 (Esr)</div>
+            <div class="card-val" style="color:#f43f5e;" id="valShort">0.00</div>
+          </div>
+          <div class="card full">
+            <div class="card-label">完整势能 (Etotal)</div>
+            <div class="card-val" style="color:#38bdf8;" id="valFull">0.00</div>
+          </div>
+          <div class="card long">
+            <div class="card-label">长程项 (Elr)</div>
+            <div class="card-val" style="color:#a855f7;" id="valLong">0.00</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 2. 精确计算过程展示 -->
+      <div class="sub-panel">
+        <div class="sub-title">分步精确计算过程 (Step-by-step Physics Calculation)</div>
+        <div class="calc-steps" id="calcSteps">
+          <!-- JS 动态填充步骤 -->
+        </div>
+      </div>
+
+      <!-- 3. 主图表：总势能 E(r) 带坐标系 -->
+      <div class="sub-panel" style="flex: 1.2;">
+        <div class="sub-title">系统总势能曲线 E(r) [带有完整坐标系]</div>
+        <canvas id="graphCanvas"></canvas>
+        <div class="legend">
+          <div class="legend-item"><div class="legend-color" style="background:#f43f5e;"></div><span>仅短程势能</span></div>
+          <div class="legend-item"><div class="legend-color" style="background:#38bdf8;"></div><span>短程+长程势能</span></div>
+        </div>
+      </div>
+
+      <!-- 4. 副图表：长程衰减项带坐标系 -->
+      <div class="sub-panel" style="flex: 0.9;">
+        <div class="sub-title">纯长程势能衰减曲线 V_lr(r) ∝ -1/r^α</div>
+        <canvas id="decayCanvas"></canvas>
+      </div>
+
+    </div>
+  </div>
+
+  <script>
+    const spacePanel = document.getElementById('spacePanel');
+    const spaceCanvas = document.getElementById('spaceCanvas');
+    const graphCanvas = document.getElementById('graphCanvas');
+    const decayCanvas = document.getElementById('decayCanvas');
+
+    const spaceCtx = spaceCanvas.getContext('2d');
+    const graphCtx = graphCanvas.getContext('2d');
+    const decayCtx = decayCanvas.getContext('2d');
+
+    const typeSelect = document.getElementById('interactionType');
+    const cutoffInput = document.getElementById('cutoffRange');
+    const cutoffValSpan = document.getElementById('cutoffVal');
+    const physicsDesc = document.getElementById('physicsDesc');
+
+    const distValSpan = document.getElementById('distVal');
+    const valShortSpan = document.getElementById('valShort');
+    const valFullSpan = document.getElementById('valFull');
+    const valLongSpan = document.getElementById('valLong');
+    const calcStepsDiv = document.getElementById('calcSteps');
+
+    // 状态
+    let centerParticle = { x: 0, y: 0, radius: 14 };
+    let dragParticle = { x: 0, y: 0, radius: 12 };
+    let isDragging = false;
+    let cutoffRadius = parseInt(cutoffInput.value);
+
+    const HIT_RADIUS = 32; 
+
+    // 参数标度
+    const C_SHORT = 100000;
+    const C_LONG = 3000;
+
+    function resize() {
+      spaceCanvas.width = spacePanel.clientWidth;
+      spaceCanvas.height = spacePanel.clientHeight;
+
+      const rightWidth = graphCanvas.parentElement.clientWidth - 20;
+      graphCanvas.width = rightWidth;
+      graphCanvas.height = graphCanvas.parentElement.clientHeight - 40;
+
+      decayCanvas.width = rightWidth;
+      decayCanvas.height = decayCanvas.parentElement.clientHeight - 25;
+
+      centerParticle.x = spaceCanvas.width / 2;
+      centerParticle.y = spaceCanvas.height / 2;
+
+      if (dragParticle.x === 0 && dragParticle.y === 0) {
+        dragParticle.x = centerParticle.x + 180;
+        dragParticle.y = centerParticle.y;
+      }
+      draw();
+    }
+
+    function getAlpha() {
+      switch (typeSelect.value) {
+        case 'coulomb': return 1;
+        case 'dipole': return 3;
+        case 'dispersion': return 6;
+        default: return 1;
+      }
+    }
+
+    // 势能计算
+    function computeEnergy(r, rc, alpha) {
+      const minR = 30;
+      const safeR = Math.max(r, minR);
+      
+      const eShort = C_SHORT / Math.pow(safeR, 4);
+      const eLong = -C_LONG / Math.pow(safeR, alpha / 2);
+
+      let eOnlyShort = 0;
+      if (r <= rc) {
+        const eLongRc = -C_LONG / Math.pow(rc, alpha / 2);
+        eOnlyShort = eShort + eLong - eLongRc;
+      }
+
+      const eFull = eShort + eLong;
+      return { eShort, eLong, eOnlyShort, eFull };
+    }
+
+    // 绘制带有刻度和箭头的经典坐标系
+    function drawCoordinateSystem(ctx, w, h, opts) {
+      const { padLeft, padRight, padTop, padBottom, xMin, xMax, yMin, yMax, xLabel, yLabel } = opts;
+      const plotW = w - padLeft - padRight;
+      const plotH = h - padTop - padBottom;
+
+      const mapX = (x) => padLeft + ((x - xMin) / (xMax - xMin)) * plotW;
+      const mapY = (y) => h - padBottom - ((y - yMin) / (yMax - yMin)) * plotH;
+
+      ctx.strokeStyle = '#334155';
+      ctx.fillStyle = '#94a3b8';
+      ctx.lineWidth = 1;
+      ctx.font = '10px sans-serif';
+
+      const zeroY = mapY(0);
+
+      // X 轴
+      ctx.beginPath();
+      ctx.moveTo(padLeft, zeroY);
+      ctx.lineTo(w - padRight + 8, zeroY);
+      ctx.stroke();
+
+      // X 轴箭头
+      ctx.beginPath();
+      ctx.moveTo(w - padRight + 8, zeroY);
+      ctx.lineTo(w - padRight + 2, zeroY - 4);
+      ctx.lineTo(w - padRight + 2, zeroY + 4);
+      ctx.fillStyle = '#475569';
+      ctx.fill();
+
+      // Y 轴
+      ctx.beginPath();
+      ctx.moveTo(padLeft, h - padBottom);
+      ctx.lineTo(padLeft, padTop - 8);
+      ctx.stroke();
+
+      // Y 轴箭头
+      ctx.beginPath();
+      ctx.moveTo(padLeft, padTop - 8);
+      ctx.lineTo(padLeft - 4, padTop - 2);
+      ctx.lineTo(padLeft + 4, padTop - 2);
+      ctx.fill();
+
+      // X 轴刻度线与数字
+      const xStep = (xMax - xMin) / 5;
+      for (let x = xMin; x <= xMax; x += xStep) {
+        const cx = mapX(x);
+        ctx.beginPath();
+        ctx.moveTo(cx, zeroY);
+        ctx.lineTo(cx, zeroY + 4);
+        ctx.strokeStyle = '#475569';
+        ctx.stroke();
+        ctx.fillStyle = '#64748b';
+        ctx.fillText(Math.round(x), cx - 8, zeroY + 15);
+      }
+
+      // Y 轴刻度线与数字
+      const yStep = (yMax - yMin) / 4;
+      for (let y = yMin; y <= yMax; y += yStep) {
+        const cy = mapY(y);
+        ctx.beginPath();
+        ctx.moveTo(padLeft - 4, cy);
+        ctx.lineTo(padLeft, cy);
+        ctx.strokeStyle = '#475569';
+        ctx.stroke();
+        ctx.fillStyle = '#64748b';
+        ctx.fillText(y.toFixed(1), padLeft - 28, cy + 3);
+      }
+
+      // 轴名
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = '11px sans-serif';
+      ctx.fillText(xLabel, w - padRight - 20, zeroY - 8);
+      ctx.fillText(yLabel, padLeft + 6, padTop - 2);
+
+      return { mapX, mapY };
+    }
+
+    // 1. 左侧物理空间渲染（包含实体图像表现）
+    function drawSpacePanel() {
+      const w = spaceCanvas.width;
+      const h = spaceCanvas.height;
+      spaceCtx.clearRect(0, 0, w, h);
+
+      const dx = dragParticle.x - centerParticle.x;
+      const dy = dragParticle.y - centerParticle.y;
+      const r = Math.hypot(dx, dy);
+      const angle = Math.atan2(dy, dx);
+
+      // 截断半径圈
+      spaceCtx.beginPath();
+      spaceCtx.arc(centerParticle.x, centerParticle.y, cutoffRadius, 0, Math.PI * 2);
+      spaceCtx.strokeStyle = 'rgba(56, 189, 248, 0.4)';
+      spaceCtx.lineWidth = 1.5;
+      spaceCtx.setLineDash([5, 5]);
+      spaceCtx.stroke();
+      spaceCtx.setLineDash([]);
+      spaceCtx.fillStyle = 'rgba(56, 189, 248, 0.03)';
+      spaceCtx.fill();
+
+      // 连线
+      spaceCtx.beginPath();
+      spaceCtx.moveTo(centerParticle.x, centerParticle.y);
+      spaceCtx.lineTo(dragParticle.x, dragParticle.y);
+      spaceCtx.strokeStyle = r <= cutoffRadius ? 'rgba(244, 63, 94, 0.4)' : 'rgba(56, 189, 248, 0.4)';
+      spaceCtx.lineWidth = 1.5;
+      spaceCtx.stroke();
+
+      const type = typeSelect.value;
+
+      // 绘制物理实体类型
+      if (type === 'coulomb') {
+        // 库仑：中心为 Na+ (红带+)，拖动为 Cl- (蓝带-)
+        physicsDesc.textContent = "物理实体：正电荷离子 (Na⁺) 与 负电荷离子 (Cl⁻)";
+
+        // 中心离子 (+)
+        spaceCtx.beginPath();
+        spaceCtx.arc(centerParticle.x, centerParticle.y, centerParticle.radius, 0, Math.PI * 2);
+        spaceCtx.fillStyle = '#ef4444';
+        spaceCtx.shadowColor = '#ef4444';
+        spaceCtx.shadowBlur = 12;
+        spaceCtx.fill();
+        spaceCtx.shadowBlur = 0;
+        spaceCtx.fillStyle = '#ffffff';
+        spaceCtx.font = 'bold 14px sans-serif';
+        spaceCtx.fillText('+', centerParticle.x - 4, centerParticle.y + 5);
+
+        // 拖动离子 (-)
+        spaceCtx.beginPath();
+        spaceCtx.arc(dragParticle.x, dragParticle.y, dragParticle.radius, 0, Math.PI * 2);
+        spaceCtx.fillStyle = '#3b82f6';
+        spaceCtx.shadowColor = '#3b82f6';
+        spaceCtx.shadowBlur = 12;
+        spaceCtx.fill();
+        spaceCtx.shadowBlur = 0;
+        spaceCtx.fillStyle = '#ffffff';
+        spaceCtx.font = 'bold 16px sans-serif';
+        spaceCtx.fillText('-', dragParticle.x - 3, dragParticle.y + 5);
+
+      } else if (type === 'dipole') {
+        // 偶极-偶极：极性分子（如 HCl，带有偶极矩箭头）
+        physicsDesc.textContent = "物理实体：极性分子偶极子 (如 HCl 分子极化)";
+
+        // 绘制偶极子分子（拉长椭圆 + 箭头）
+        const drawDipole = (x, y, rotAngle, label) => {
+          spaceCtx.save();
+          spaceCtx.translate(x, y);
+          spaceCtx.rotate(rotAngle);
+
+          // 椭圆轮廓
+          spaceCtx.beginPath();
+          spaceCtx.ellipse(0, 0, 18, 10, 0, 0, Math.PI * 2);
+          spaceCtx.fillStyle = '#1e293b';
+          spaceCtx.strokeStyle = '#a855f7';
+          spaceCtx.lineWidth = 2;
+          spaceCtx.fill();
+          spaceCtx.stroke();
+
+          // 极性两端
+          spaceCtx.fillStyle = '#ef4444'; // 正极
+          spaceCtx.fillText('+', -12, 4);
+          spaceCtx.fillStyle = '#3b82f6'; // 负极
+          spaceCtx.fillText('-', 6, 4);
+
+          spaceCtx.restore();
+        };
+
+        drawDipole(centerParticle.x, centerParticle.y, angle, "μ1");
+        drawDipole(dragParticle.x, dragParticle.y, angle + Math.PI, "μ2");
+
+      } else {
+        // 色散力：中性氩原子 (Ar)
+        physicsDesc.textContent = "物理实体：中性稀有气体原子 (如 Ar...Ar 诱导偶极)";
+
+        const drawAtom = (x, y, r, label) => {
+          spaceCtx.beginPath();
+          spaceCtx.arc(x, y, r, 0, Math.PI * 2);
+          const grad = spaceCtx.createRadialGradient(x, y, 2, x, y, r);
+          grad.addColorStop(0, '#67e8f9');
+          grad.addColorStop(1, '#0891b2');
+          spaceCtx.fillStyle = grad;
+          spaceCtx.shadowColor = '#06b6d4';
+          spaceCtx.shadowBlur = 10;
+          spaceCtx.fill();
+          spaceCtx.shadowBlur = 0;
+          spaceCtx.fillStyle = '#0f172a';
+          spaceCtx.font = 'bold 10px sans-serif';
+          spaceCtx.fillText(label, x - 7, y + 4);
+        };
+
+        drawAtom(centerParticle.x, centerParticle.y, 16, 'Ar');
+        drawAtom(dragParticle.x, dragParticle.y, 14, 'Ar');
+      }
+
+      // 拖拽热区反馈
+      spaceCtx.beginPath();
+      spaceCtx.arc(dragParticle.x, dragParticle.y, HIT_RADIUS, 0, Math.PI * 2);
+      spaceCtx.strokeStyle = isDragging ? 'rgba(245, 158, 11, 0.5)' : 'rgba(255, 255, 255, 0.1)';
+      spaceCtx.stroke();
+    }
+
+    // 2. 总势能图表（坐标系增强）
+    function drawGraphPanel() {
+      const w = graphCanvas.width;
+      const h = graphCanvas.height;
+      graphCtx.clearRect(0, 0, w, h);
+
+      const opts = {
+        padLeft: 35, padRight: 25, padTop: 20, padBottom: 25,
+        xMin: 30, xMax: 350, yMin: -6, yMax: 12,
+        xLabel: 'r (px)', yLabel: 'E(r)'
+      };
+
+      const { mapX, mapY } = drawCoordinateSystem(graphCtx, w, h, opts);
+      const alpha = getAlpha();
+
+      // rc 指示虚线
+      const xRc = mapX(cutoffRadius);
+      graphCtx.beginPath();
+      graphCtx.moveTo(xRc, opts.padTop);
+      graphCtx.lineTo(xRc, h - opts.padBottom);
+      graphCtx.strokeStyle = 'rgba(56, 189, 248, 0.4)';
+      graphCtx.setLineDash([3, 3]);
+      graphCtx.stroke();
+      graphCtx.setLineDash([]);
+
+      // 完整势能曲线
+      graphCtx.beginPath();
+      graphCtx.strokeStyle = '#38bdf8';
+      graphCtx.lineWidth = 2;
+      for (let r = opts.xMin; r <= opts.xMax; r += 2) {
+        const { eFull } = computeEnergy(r, cutoffRadius, alpha);
+        const x = mapX(r), y = mapY(Math.max(opts.yMin, Math.min(opts.yMax, eFull)));
+        if (r === opts.xMin) graphCtx.moveTo(x, y); else graphCtx.lineTo(x, y);
+      }
+      graphCtx.stroke();
+
+      // 仅短程势能曲线
+      graphCtx.beginPath();
+      graphCtx.strokeStyle = '#f43f5e';
+      graphCtx.lineWidth = 2;
+      for (let r = opts.xMin; r <= opts.xMax; r += 2) {
+        const { eOnlyShort } = computeEnergy(r, cutoffRadius, alpha);
+        const x = mapX(r), y = mapY(Math.max(opts.yMin, Math.min(opts.yMax, eOnlyShort)));
+        if (r === opts.xMin) graphCtx.moveTo(x, y); else graphCtx.lineTo(x, y);
+      }
+      graphCtx.stroke();
+
+      // 当前粒子位置映射
+      const curR = Math.hypot(dragParticle.x - centerParticle.x, dragParticle.y - centerParticle.y);
+      if (curR >= opts.xMin && curR <= opts.xMax) {
+        const { eOnlyShort, eFull } = computeEnergy(curR, cutoffRadius, alpha);
+        
+        graphCtx.beginPath();
+        graphCtx.arc(mapX(curR), mapY(Math.max(opts.yMin, Math.min(opts.yMax, eFull))), 5, 0, Math.PI * 2);
+        graphCtx.fillStyle = '#38bdf8';
+        graphCtx.fill();
+
+        graphCtx.beginPath();
+        graphCtx.arc(mapX(curR), mapY(Math.max(opts.yMin, Math.min(opts.yMax, eOnlyShort))), 5, 0, Math.PI * 2);
+        graphCtx.fillStyle = '#f43f5e';
+        graphCtx.fill();
+      }
+    }
+
+    // 3. 长程衰减图表（坐标系增强）
+    function drawDecayPanel() {
+      const w = decayCanvas.width;
+      const h = decayCanvas.height;
+      decayCtx.clearRect(0, 0, w, h);
+
+      const opts = {
+        padLeft: 35, padRight: 25, padTop: 15, padBottom: 25,
+        xMin: 30, xMax: 350, yMin: -5, yMax: 0.5,
+        xLabel: 'r (px)', yLabel: 'V_lr(r)'
+      };
+
+      const { mapX, mapY } = drawCoordinateSystem(decayCtx, w, h, opts);
+      const alpha = getAlpha();
+
+      // 长程衰减曲线
+      decayCtx.beginPath();
+      decayCtx.strokeStyle = '#a855f7';
+      decayCtx.lineWidth = 2;
+      for (let r = opts.xMin; r <= opts.xMax; r += 2) {
+        const vLong = -C_LONG / Math.pow(r, alpha / 2);
+        const x = mapX(r), y = mapY(Math.max(opts.yMin, Math.min(opts.yMax, vLong)));
+        if (r === opts.xMin) decayCtx.moveTo(x, y); else decayCtx.lineTo(x, y);
+      }
+      decayCtx.stroke();
+
+      // 当前位置点
+      const curR = Math.hypot(dragParticle.x - centerParticle.x, dragParticle.y - centerParticle.y);
+      if (curR >= opts.xMin && curR <= opts.xMax) {
+        const vLong = -C_LONG / Math.pow(curR, alpha / 2);
+        decayCtx.beginPath();
+        decayCtx.arc(mapX(curR), mapY(Math.max(opts.yMin, Math.min(opts.yMax, vLong))), 4, 0, Math.PI * 2);
+        decayCtx.fillStyle = '#a855f7';
+        decayCtx.fill();
+      }
+    }
+
+    // 更新详细物理计算过程
+    function updateDataAndSteps() {
+      const r = Math.hypot(dragParticle.x - centerParticle.x, dragParticle.y - centerParticle.y);
+      const alpha = getAlpha();
+      const { eShort, eLong, eOnlyShort, eFull } = computeEnergy(r, cutoffRadius, alpha);
+
+      distValSpan.textContent = Math.round(r);
+      valShortSpan.textContent = eOnlyShort.toFixed(2);
+      valFullSpan.textContent = eFull.toFixed(2);
+      valLongSpan.textContent = eLong.toFixed(2);
+
+      // 构建分步计算过程
+      let formulaText = "";
+      if (alpha === 1) formulaText = "V_lr(r) = - C / r^1.0  (库仑静电势)";
+      else if (alpha === 3) formulaText = "V_lr(r) = - C / r^1.5  (偶极-偶极势)";
+      else formulaText = "V_lr(r) = - C / r^3.0  (范德华色散势 C6/r6)";
+
+      const inCutoff = r <= cutoffRadius;
+
+      calcStepsDiv.innerHTML = `
+        <div class="calc-line"><span class="calc-highlight">[公式]</span> ${formulaText}</div>
+        <div class="calc-line"><span class="calc-highlight">[短程项]</span> E_sr = ${C_SHORT} / ${Math.round(r)}^4 = <strong>${eShort.toFixed(2)}</strong></div>
+        <div class="calc-line"><span class="calc-highlight">[长程项]</span> E_lr = -${C_LONG} / ${Math.round(r)}^${(alpha/2).toFixed(1)} = <strong>${eLong.toFixed(2)}</strong></div>
+        <div class="calc-line"><span class="calc-highlight">[截断判定]</span> 当前 r (${Math.round(r)}) ${inCutoff ? '≤' : '>'} rc (${cutoffRadius}) -> ${inCutoff ? '在截断圈内' : '在截断圈外'}</div>
+        <div class="calc-line"><span class="calc-highlight">[最终势能]</span> E_total = E_sr + E_lr = <strong>${eFull.toFixed(2)}</strong></div>
+      `;
+    }
+
+    function draw() {
+      drawSpacePanel();
+      drawGraphPanel();
+      drawDecayPanel();
+      updateDataAndSteps();
+    }
+
+    // 交互捕获
+    function getPointerPos(e) {
+      const rect = spaceCanvas.getBoundingClientRect();
+      const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+      const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+      return { x: clientX - rect.left, y: clientY - rect.top };
+    }
+
+    function onPointerDown(e) {
+      const pos = getPointerPos(e);
+      const dist = Math.hypot(pos.x - dragParticle.x, pos.y - dragParticle.y);
+      if (dist <= HIT_RADIUS) {
+        isDragging = true;
+        draw();
+      }
+    }
+
+    function onPointerMove(e) {
+      if (!isDragging) return;
+      const pos = getPointerPos(e);
+      dragParticle.x = pos.x;
+      dragParticle.y = pos.y;
+      draw();
+    }
+
+    function onPointerUp() {
+      if (isDragging) {
+        isDragging = false;
+        draw();
+      }
+    }
+
+    spaceCanvas.addEventListener('mousedown', onPointerDown);
+    window.addEventListener('mousemove', onPointerMove);
+    window.addEventListener('mouseup', onPointerUp);
+
+    spaceCanvas.addEventListener('touchstart', (e) => { e.preventDefault(); onPointerDown(e); }, { passive: false });
+    window.addEventListener('touchmove', onPointerMove, { passive: true });
+    window.addEventListener('touchend', onPointerUp);
+
+    cutoffInput.addEventListener('input', (e) => {
+      cutoffRadius = parseInt(e.target.value);
+      cutoffValSpan.textContent = cutoffRadius;
+      draw();
+    });
+
+    typeSelect.addEventListener('change', draw);
+    window.addEventListener('resize', resize);
+
+    resize();
+  </script>
+</body>
+</html>
