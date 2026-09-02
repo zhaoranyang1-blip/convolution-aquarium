@@ -1,0 +1,754 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>NaCl 面心立方晶胞 · 离子间力与势能 3D 交互</title>
+<style>
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{
+  font-family:"Segoe UI","Microsoft YaHei","PingFang SC",system-ui,sans-serif;
+  color:#dce6ff;background:#04060f;overflow:hidden;
+  background:
+   radial-gradient(1100px 650px at 12% -8%,rgba(24,42,110,.9),transparent 60%),
+   radial-gradient(900px 600px at 108% 115%,rgba(10,30,90,.75),transparent 55%),
+   radial-gradient(700px 500px at 50% 120%,rgba(46,16,120,.35),transparent 60%),
+   linear-gradient(165deg,#05070f 0%,#080d22 50%,#030410 100%);
+}
+#app{display:flex;flex-direction:column;height:100vh}
+header.top{display:flex;align-items:center;gap:18px;padding:10px 18px;flex:0 0 auto;
+ background:linear-gradient(90deg,rgba(22,34,86,.92),rgba(7,11,30,.6) 60%,rgba(4,6,16,.2));
+ border-bottom:1px solid rgba(120,160,255,.18);z-index:5;box-shadow:0 6px 22px rgba(0,0,0,.35)}
+.brand{display:flex;align-items:center;gap:12px;min-width:0}
+.logo{flex:0 0 auto;width:46px;height:46px;border-radius:13px;display:flex;align-items:center;justify-content:center;
+ font-size:15px;font-weight:800;color:#fff;letter-spacing:.5px;
+ background:conic-gradient(from 210deg,#5c2bff,#00b0ff,#5c2bff);
+ box-shadow:0 0 20px rgba(90,140,255,.55),inset 0 0 12px rgba(255,255,255,.25)}
+h1{margin:0;font-size:17px;font-weight:700;letter-spacing:.4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+header .sub{margin:3px 0 0;font-size:12px;color:#8ea2c8;white-space:nowrap}
+.hdr{display:flex;gap:10px;margin-left:auto;flex:0 0 auto;flex-wrap:wrap;justify-content:flex-end}
+.hdr .chip{font-size:11.5px;color:#bcd2ff;background:rgba(30,52,120,.5);border:1px solid rgba(120,160,255,.25);
+ padding:5px 10px;border-radius:20px;white-space:nowrap}
+.hdr .chip b{color:#fff;margin-left:4px}
+main{flex:1;display:flex;min-height:0}
+#left{position:relative;flex:1 1 55%;min-width:280px;overflow:hidden}
+#stage{position:absolute;inset:0}
+#gl{display:block;width:100%;height:100%;cursor:grab;touch-action:none}
+#tip{position:absolute;display:none;z-index:6;pointer-events:none;transform:translate(-50%,-135%);
+ background:rgba(6,10,26,.92);border:1px solid rgba(140,180,255,.4);border-radius:8px;padding:6px 9px;
+ font-size:12px;line-height:1.6;white-space:nowrap;box-shadow:0 4px 16px rgba(0,0,0,.5);color:#e7eeff}
+.hud{position:absolute;z-index:4;pointer-events:none}
+#legend{left:14px;bottom:14px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+#legend .lg{display:flex;align-items:center;gap:6px;font-size:12px;color:#cfe0ff;background:rgba(8,12,30,.72);
+ border:1px solid rgba(120,160,255,.22);padding:6px 10px;border-radius:20px}
+.dotna,.dotcl{width:13px;height:13px;border-radius:50%;flex:0 0 auto}
+.dotna{background:#cf8cff;box-shadow:0 0 10px #b56bff}
+.dotcl{background:#4dff9a;box-shadow:0 0 10px #2fd983}
+#hint{left:50%;top:12px;transform:translateX(-50%);text-align:center;font-size:12px;color:#a9c0ec;
+ background:rgba(8,12,30,.72);border:1px solid rgba(120,160,255,.22);padding:7px 14px;border-radius:20px;white-space:nowrap;max-width:96%}
+#hint b{color:#ffd968}
+#toolbar{right:14px;bottom:14px;display:flex;flex-direction:column;gap:8px;align-items:flex-end;pointer-events:none}
+.trow{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.btn{font:inherit;font-size:12px;color:#cfe0ff;background:rgba(14,22,48,.85);
+ border:1px solid rgba(120,160,255,.3);border-radius:8px;padding:6px 10px;cursor:pointer;transition:.15s;white-space:nowrap}
+.btn:hover{background:rgba(40,70,150,.6);color:#fff}
+.btn.on{border-color:#ffd968;color:#ffd968;box-shadow:0 0 10px rgba(255,217,104,.25)}
+#toolbar .cap{font-size:11px;color:#7f97c4;text-align:right;pointer-events:none}
+#right{flex:0 0 448px;width:448px;overflow-y:auto;background:rgba(7,11,27,.78);
+ border-left:1px solid rgba(120,160,255,.16);padding:14px 16px 40px;backdrop-filter:blur(6px)}
+#right::-webkit-scrollbar{width:9px}
+#right::-webkit-scrollbar-thumb{background:rgba(90,130,220,.35);border-radius:5px}
+#right::-webkit-scrollbar-track{background:transparent}
+.rp h2{margin:2px 0 8px;font-size:16px;letter-spacing:.5px}
+.rp .sub{font-size:12.5px;color:#a9c0ec;line-height:1.65;margin:0 0 8px}
+.kv{display:grid;grid-template-columns:1fr 1fr;gap:7px;margin:10px 0 6px}
+.kv .cell{background:rgba(20,32,74,.45);border:1px solid rgba(120,160,255,.18);border-radius:9px;padding:7px 9px}
+.kv .cell span{display:block;font-size:11px;color:#7f97c4}
+.kv .cell b{font-size:13px;color:#eaf1ff;font-weight:700}
+.tiny{font-size:11px;color:#7f97c4;line-height:1.65;margin:8px 0 12px}
+hr.soft{border:0;border-top:1px solid rgba(120,160,255,.16);margin:12px 0}
+.eqbox{background:rgba(24,40,96,.4);border:1px solid rgba(90,170,255,.35);border-radius:10px;padding:10px 12px;text-align:center;
+ font-size:13.5px;color:#bfe3ff;margin:8px 0 12px;line-height:1.7}
+.eqbox .lbl{display:block;font-size:11px;color:#7f97c4;margin-bottom:4px}
+#placeholder{color:#8ea2c8;font-size:13px;line-height:1.8;padding:10px 12px;border:1px dashed rgba(120,160,255,.3);border-radius:10px}
+#placeholder b{color:#ffd968}
+.demoList{margin:9px 0 0;display:flex;flex-wrap:wrap;gap:6px}
+.selbadge{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin:2px 0 8px}
+.pchip{font-size:12.5px;padding:5px 10px;border-radius:16px;font-weight:700;border:1px solid;white-space:nowrap}
+.pchip.Na{color:#e3c7ff;border-color:#8f4fd8;background:rgba(120,60,200,.25)}
+.pchip.Cl{color:#b8ffd6;border-color:#23a860;background:rgba(30,150,90,.22)}
+.pchip .co{font-weight:400;color:#a9c0ec;font-size:11px}
+.metric{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin:6px 0 12px;font-size:13.5px;color:#cfe0ff}
+.metric b{color:#ffd968;font-size:16px}
+.metric .dim{color:#7f97c4;font-size:12px}
+.tag{display:inline-block;font-size:11px;padding:2px 8px;border-radius:10px;vertical-align:1px;white-space:nowrap}
+.tag.attr{background:rgba(255,110,140,.16);border:1px solid rgba(255,110,140,.5);color:#ffb3c4}
+.tag.rep{background:rgba(120,200,255,.14);border:1px solid rgba(120,200,255,.5);color:#a9ddff}
+.tag.eq{background:rgba(255,217,104,.16);border:1px solid rgba(255,217,104,.55);color:#ffe08a}
+.frow{position:relative;border-radius:11px;padding:10px 12px 10px 14px;margin:9px 0;background:rgba(16,24,54,.5);
+ border:1px solid rgba(120,160,255,.18);border-left-width:3px}
+.frow.c-c{border-left-color:#5cd0ff}
+.frow.c-b{border-left-color:#ff7a9c}
+.frow.c-n{border-left-color:#ffd968}
+.frow .fhead{display:flex;align-items:center;gap:7px;font-size:13.5px;font-weight:700;color:#eaf1ff;margin-bottom:5px;flex-wrap:wrap}
+.frow .fhead .dot{width:9px;height:9px;border-radius:50%;flex:0 0 auto}
+.frow .feq{font-size:12.5px;color:#bfe3ff;line-height:1.75;margin:2px 0;font-family:"Cambria Math",Georgia,"Times New Roman",serif}
+.frow .fnum{font-size:13px;margin:4px 0 3px;color:#dbe7ff}
+.frow .fnum b{color:#fff;font-size:14.5px}
+.frow .fnum2{font-size:12.5px;color:#c4d6f5;margin:2px 0}
+.frow .fsub{font-size:11px;color:#7f97c4;line-height:1.65;margin-top:6px}
+.chartBox{margin:12px 0 4px;background:rgba(14,20,44,.5);border:1px solid rgba(120,160,255,.16);border-radius:11px;padding:9px 8px 4px}
+.chartBox .ct{font-size:12.5px;color:#cfe0ff;font-weight:700;padding:0 4px 4px}
+.chartBox canvas{display:block;width:100%;height:170px}
+.chartBox .ccap{font-size:10.5px;color:#7f97c4;padding:4px 4px 2px;line-height:1.6}
+.notes{font-size:11.5px;color:#9fb4dd;line-height:1.75;margin-top:8px}
+.notes h4{color:#cfdfff;margin:12px 0 4px;font-size:12.5px}
+.notes b{color:#ffe08a}
+sub,sup{font-size:.72em}
+/* ---- 优化新增: 间距一览 / 扫描滑块 / 标签按钮 ---- */
+details.sp{border:1px solid rgba(120,160,255,.22);border-radius:10px;background:rgba(14,20,44,.45);margin:10px 0 4px;overflow:hidden}
+details.sp summary{cursor:pointer;padding:9px 12px;font-size:12.5px;color:#cfe0ff;font-weight:700;list-style:none;user-select:none}
+details.sp summary::-webkit-details-marker{display:none}
+details.sp summary::before{content:'▸ ';color:#7f97c4}
+details.sp[open] summary::before{content:'▾ '}
+.dspecTable{width:100%;border-collapse:collapse;font-size:11.5px}
+.dspecTable td,.dspecTable th{border-top:1px solid rgba(120,160,255,.12);padding:5px 7px;text-align:left;color:#a9c0ec}
+.dspecTable th{color:#7f97c4;font-weight:600;border-top:none}
+.dspecTable td b{color:#ffe08a}
+.dspecTable .cnt{color:#8ea2c8}
+.dbtn{font:inherit;font-size:10.5px;cursor:pointer;background:rgba(80,120,230,.25);color:#bcd6ff;border:1px solid rgba(120,160,255,.35);border-radius:6px;padding:2px 8px;white-space:nowrap}
+.dbtn:hover{background:rgba(90,140,255,.45);color:#fff}
+.scanRow{display:flex;align-items:center;gap:10px;margin:10px 0 4px;padding:9px 11px;background:linear-gradient(90deg,rgba(60,45,10,.4),rgba(20,24,48,.4));border:1px solid rgba(255,217,104,.35);border-radius:10px;flex-wrap:wrap}
+.scanRow input[type=range]{flex:1;min-width:150px;accent-color:#ffd968;height:18px;cursor:pointer}
+.scanRow .sv{font-size:12px;color:#ffe08a;white-space:nowrap;font-weight:700}
+.scanRow .sr{font-size:10.5px;color:#8ea2c8;width:100%}
+.scanRow .btn{pointer-events:auto}
+.tag.scanTag{background:rgba(255,140,120,.16);border:1px solid rgba(255,140,120,.55);color:#ffb3a3}
+.metric .dim.gapL{margin-left:2px}
+</style>
+</head><body>
+<div id="app">
+ <header class="top">
+  <div class="brand">
+    <div class="logo">NaCl</div>
+    <div style="min-width:0">
+      <h1>NaCl 面心立方晶胞 · 离子间力与势能 3D 交互分析</h1>
+      <div class="sub">左侧单击选中任意两个离子 → 右侧实时显示各种力的公式 / 大小 / 对应势能与 U–r、F–r 曲线</div>
+    </div>
+  </div>
+  <div class="hdr">
+    <span class="chip">晶格常数<b>a=5.6402 Å</b></span>
+    <span class="chip">最近邻<b>r₀=a/2=2.820 Å</b></span>
+    <span class="chip">马德隆常数<b>α=1.7476</b></span>
+    <span class="chip">玻恩指数<b>n=8</b></span>
+  </div>
+ </header>
+ <main>
+  <section id="left">
+    <div id="stage"><canvas id="gl"></canvas></div>
+    <div id="tip"></div>
+    <div class="hud" id="hint">左键拖拽 = 旋转 · 滚轮 = 缩放 · <b>单击粒子</b> = 选中 / 取消(先选第 1 个, 再选第 2 个 · Esc 清空 · r 视角 / a 旋转 / l 标签 / b 键连)</div>
+    <div class="hud" id="legend">
+      <span class="lg"><span class="dotna"></span>Na⁺ 紫色</span>
+      <span class="lg"><span class="dotcl"></span>Cl⁻ 绿色</span>
+      <span class="lg"><span id="selCount">已选 0 / 2</span></span>
+    </div>
+    <div class="hud" id="toolbar">
+      <div class="trow">
+        <button class="btn" id="btnDemo1">示例① 最近邻 Na–Cl</button>
+        <button class="btn" id="btnDemo2">示例② 同号 Na–Na</button>
+        <button class="btn" id="btnDemo3">示例③ 远距异号</button>
+      </div>
+      <div class="trow">
+        <button class="btn" id="btnAuto">自动旋转 ▶</button>
+        <button class="btn" id="btnReset">重置视角</button>
+        <button class="btn" id="btnClear">清除选择</button>
+        <button class="btn on" id="btnBonds">隐藏键连</button>
+        <button class="btn" id="btnLabels">显示标签</button>
+      </div>
+      <div class="cap">图中含 27 个边界离子(角 / 棱 / 面心为跨晶胞共享), 单击任意两个即可分析</div>
+    </div>
+  </section>
+  <aside id="right">
+   <div class="rp">
+    <h2>结构与双体作用分析</h2>
+    <p class="sub">岩盐结构 = 两套面心立方(FCC)子晶格沿 (½,0,0) 错开:<b style="color:#4dff9a">Cl⁻</b> 占角与面心,<b style="color:#cf8cff"> Na⁺</b> 占棱心与体心。每个离子被 6 个异号最近邻(间距 r₀)八面体包围。</p>
+    <div class="eqbox"><span class="lbl">双体势(玻恩–朗德型) · 势能 U 与力 F 一一对应</span>
+      U(r) = k<sub>e</sub>·q<sub>1</sub>q<sub>2</sub> / r + B / r<sup>n</sup>　,　　F(r) = −dU/dr
+    </div>
+    <div class="kv">
+      <div class="cell"><span>每晶胞净离子</span><b>4 Na⁺ + 4 Cl⁻</b></div>
+      <div class="cell"><span>最近邻 r₀ = a/2</span><b id="infR0">2.8201 Å</b></div>
+      <div class="cell"><span>双体势阱 U<sub>min</sub>(r₀)</span><b id="infUmin">−4.467 eV</b></div>
+      <div class="cell"><span>晶格能 / 离子对(α 求和)</span><b id="infLatt">−7.81 eV</b></div>
+    </div>
+    <p class="tiny">图中显示 27 个离子只是为了把共享边界的原子也画出来便于点选。实际归属: 角 8×(1/8) + 面心 6×(1/2) = 4 个 Cl⁻; 棱心 12×(1/4) + 体心 1 = 4 个 Na⁺。玻恩排斥参数 B = <span id="infB">…</span> J·m<sup>8</sup>, 由“最近邻处 dU/dr=0”标定。</p>
+    <hr class="soft">
+    <div id="analysis"></div>
+    <details class="sp">
+      <summary>晶胞内离子间距一览(27 个显示离子两两之间)</summary>
+      <table class="dspecTable"><thead><tr><th>间距 d</th><th>离子对</th><th>对数</th><th></th></tr></thead><tbody id="dspecBody"></tbody></table>
+    </details>
+    <div class="chartBox"><div class="ct">势能曲线 U(r)　(实线 = 所选两离子类型的双体总势能)</div><canvas id="chU"></canvas>
+      <div class="ccap">U→0 表示拆到无穷远; 负势能 = 束缚。金色虚线 r₀: 异号离子在此处 U 最低(势阱)。</div></div>
+    <div class="chartBox"><div class="ct">净力 F(r) = −dU/dr　(沿连线方向, 正 = 推离, 负 = 吸引)</div><canvas id="chF"></canvas>
+      <div class="ccap">异号离子 F 在 r₀ 过零(双体平衡); 同号离子 F 恒为正(排斥), 无势阱。</div></div>
+    <div class="notes">
+      <h4>关于“力的公式、大小与势能对应”及 MLIP</h4>
+      <p>选中的一对离子间, 每个力项都有对应势能: 库仑力 ↔ 库仑势 U<sub>C</sub>=k<sub>e</sub>q₁q₂/r; 玻恩斥力 ↔ 玻恩势 U<sub>B</sub>=B/r<sup>n</sup>; 合力 F=−dU/dr。全晶体的结合能还需对全部离子求和(马德隆常数 α=1.7476, 每离子对约 −7.81 eV), 双体势只是其中一对最近邻的贡献(势阱约 −4.47 eV)。</p>
+      <p>这正是机器学习原子间势(MLIP)的基本关系: 势能面 U({r<sub>ij</sub>}) → 原子力 F<sub>i</sub> = −∇<sub>i</sub>U → 分子动力学。左侧论文 PDF 中的 MLIP 正是通过学习 DFT 算出的“力 / 能量”数据集来重建这张势能面。</p>
+    </div>
+   </div>
+  </aside>
+ </main>
+</div><script src="lib/three.min.js"></script>
+<script src="lib/OrbitControls.js"></script>
+<script>
+(function(){
+'use strict';
+/* ==================== 物理常数(NaCl 实验值) ==================== */
+var K_E=8.9875517923e9;              // 库仑常数 N·m²/C²
+var E_C=1.602176634e-19;             // 元电荷 C
+var EV=1.602176634e-19;              // 1 eV 对应的焦耳
+var A_CELL=5.6402e-10;               // 晶格常数 m
+var R0=A_CELL/2;                     // 最近邻距离 m
+var N_EXP=8;                         // 玻恩排斥指数 n
+var A_E=K_E*E_C*E_C;                 // ke·e² (J·m) ≈ 2.307e-28
+var B_REP=A_E*Math.pow(R0,N_EXP-1)/N_EXP;   // 玻恩参数 B (J·m^8), 由最近邻平衡标定
+var ALPHA_M=1.74756;                 // 马德隆常数
+var AMU=1.66053906660e-27;
+var M_NA=22.98976928*AMU;            // kg
+var M_CL=35.453*AMU;                 // kg
+var G_N=6.67430e-11;                 // 万有引力常数
+var R0_A=R0*1e10;                    // 最近邻 Å
+
+/* ==================== 通用工具 ==================== */
+function $(id){ return document.getElementById(id); }
+var cv=$('gl'), tipEl=$('tip'), st=$('stage');
+function sig(x,p){ if(x===0) return '0'; p=p||4; return Number(x.toPrecision(p)).toString(); }
+function sciStr(x,p){ if(x===0) return '0'; p=p||4;
+  var ex=Math.floor(Math.log10(Math.abs(x)));
+  var m=Number((x/Math.pow(10,ex)).toPrecision(p));
+  if(Math.abs(m)>=10){ m/=10; ex++; }
+  return sig(m,4)+'×10<sup>'+ex+'</sup>';
+}
+function fmtE(J){ if(J===0) return '0 eV'; var eV=J/EV, a=Math.abs(eV);
+  if(a>=1) return sig(eV,4)+' eV';
+  if(a>=1e-3) return sig(eV*1e3,4)+' meV';
+  if(a>=1e-6) return sig(eV*1e6,4)+' μeV';
+  return sig(eV,4)+' eV';
+}
+function fmtF(N){ var a=Math.abs(N);
+  if(a<1e-24) return '0 N';
+  if(a>=1e-6) return sig(N*1e3,4)+' mN';
+  if(a>=1e-9) return sig(N*1e9,4)+' nN';
+  if(a>=1e-12) return sig(N*1e12,4)+' pN';
+  if(a>=1e-15) return sig(N*1e15,4)+' fN';
+  return N.toExponential(2)+' N';
+}
+function fracStr(f){ function g(v){ if(Math.abs(v)<1e-9) return '0'; if(Math.abs(v-0.5)<1e-9) return '½'; if(Math.abs(v-1)<1e-9) return '1'; return v.toFixed(2); }
+  return '('+f.map(g).join(', ')+')';
+}
+function niceTicks(min,max,n){ n=n||5; var span=max-min; if(span<=0) return [];
+  var st=Math.pow(10,Math.floor(Math.log10(span/n)));
+  var nrm=span/n/st; if(nrm<1.5){} else if(nrm<3) st*=2; else if(nrm<7) st*=5; else st*=10;
+  var out=[], v;
+  for(v=Math.ceil(min/st)*st; v<=max+st*0.001; v+=st){ out.push(Number((Math.round(v/st)*st).toFixed(6))); }
+  return out;
+}
+
+/* ==================== 3D 场景 ==================== */
+var renderer,camera,scene,controls,atomGroup,bondLines;
+var rings=[], selLine, selPts=[], midSprite, userAuto=false;
+scene=new THREE.Scene();
+camera=new THREE.PerspectiveCamera(40,1.6,0.01,100);
+camera.position.set(3.6,2.7,4.7);
+renderer=new THREE.WebGLRenderer({canvas:cv,antialias:true,alpha:true});
+renderer.setPixelRatio(Math.min(window.devicePixelRatio||1,2));
+renderer.outputEncoding=THREE.sRGBEncoding;
+controls=new THREE.OrbitControls(camera,cv);
+controls.enableDamping=true; controls.dampingFactor=0.09;
+controls.autoRotateSpeed=1.7; controls.minDistance=2.3; controls.maxDistance=15;
+scene.add(new THREE.AmbientLight(0xc9d6ff,0.55));
+(function(){ var l1=new THREE.DirectionalLight(0xffffff,0.95); l1.position.set(4,7,5); scene.add(l1);
+  var l2=new THREE.DirectionalLight(0x6f9bff,0.5); l2.position.set(-6,-3,4); scene.add(l2);
+  var l3=new THREE.PointLight(0x59c0ff,0.35,14); l3.position.set(0,1,5); scene.add(l3); })();
+/* 晶胞边框 */
+scene.add(new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(2,2,2)),
+  new THREE.LineBasicMaterial({color:0x3a7ad0,transparent:true,opacity:0.8})));
+/* 离子位点: Cl⁻ 角+面心(FCC); Na⁺ 棱心+体心(另一套 FCC, 错开 a/2) */
+var SITES=(function(){ var a=[], p;
+  p=function(x,y,z,t){ a.push([x,y,z,t]); };
+  for(var i=0;i<2;i++)for(var j=0;j<2;j++)for(var k=0;k<2;k++) p(i,j,k,'Cl');
+  [[.5,.5,0],[.5,.5,1],[.5,0,.5],[.5,1,.5],[0,.5,.5],[1,.5,.5]].forEach(function(v){ p(v[0],v[1],v[2],'Cl'); });
+  [[.5,0,0],[.5,0,1],[.5,1,0],[.5,1,1],[0,.5,0],[0,.5,1],[1,.5,0],[1,.5,1],[0,0,.5],[0,1,.5],[1,0,.5],[1,1,.5]].forEach(function(v){ p(v[0],v[1],v[2],'Na'); });
+  p(.5,.5,.5,'Na');
+  return a; })();
+var STYLE={ Na:{color:0xcf8cff,emis:0x6b1fd4}, Cl:{color:0x4dff9a,emis:0x0d8a4c} };
+var atoms=SITES.map(function(s,id){
+  var type=s[3], R=(type==='Na'?0.30:0.42);
+  var mat=new THREE.MeshPhongMaterial({color:STYLE[type].color,emissive:STYLE[type].emis,
+    emissiveIntensity:0.14,shininess:70,specular:0x555555});
+  var mesh=new THREE.Mesh(new THREE.SphereGeometry(R,30,22),mat);
+  mesh.position.set((s[0]-0.5)*2,(s[1]-0.5)*2,(s[2]-0.5)*2);
+  mesh.userData.id=id;
+  return {id:id,type:type,frac:[s[0],s[1],s[2]],R:R,mesh:mesh,mat:mat,pos:mesh.position.clone()};
+});
+atomGroup=new THREE.Group();
+atoms.forEach(function(a){ atomGroup.add(a.mesh); });
+scene.add(atomGroup);
+/* 辉光光晕已移除: 离子改为低强度自发光的实心球体 */
+/* 常显离子类型标签(默认隐藏; 按钮或按键 l 切换) */
+var labG=new THREE.Group(); labG.visible=false; scene.add(labG);
+function typeLabelTex(type,color){
+  var cv=document.createElement('canvas');
+  var t=(type==='Na'?'Na⁺':'Cl⁻');
+  var g0=cv.getContext('2d'); g0.font='700 42px "Segoe UI",Arial,sans-serif';
+  var w=Math.ceil(g0.measureText(t).width)+18;
+  cv.width=w; cv.height=60;
+  var g=cv.getContext('2d');
+  g.font='700 42px "Segoe UI",Arial,sans-serif'; g.textBaseline='middle'; g.textAlign='center';
+  g.shadowColor='rgba(0,0,0,0.95)'; g.shadowBlur=10;
+  g.fillStyle=color; g.fillText(t,w/2,30);
+  return new THREE.CanvasTexture(cv);
+}
+var labTex={ Na:typeLabelTex('Na','#e6ccff'), Cl:typeLabelTex('Cl','#c8ffe1') };
+atoms.forEach(function(a){
+  var sp=new THREE.Sprite(new THREE.SpriteMaterial({map:labTex[a.type],transparent:true,depthTest:false}));
+  sp.position.set(a.pos.x,a.pos.y+a.R+0.34,a.pos.z);
+  sp.scale.set(1.55,0.62,1);
+  labG.add(sp);
+});
+/* 坐标轴 x/y/z 箭头与标签 */
+(function(){
+  function mk(dir,color,lab){
+    var v=new THREE.Vector3(dir[0],dir[1],dir[2]);
+    var ah=new THREE.ArrowHelper(v,new THREE.Vector3(0,0,0),1.42,color,0.17,0.11);
+    ah.line.material.transparent=true; ah.line.material.opacity=0.9;
+    ah.cone.material.transparent=true; ah.cone.material.opacity=0.95;
+    scene.add(ah);
+    var cv2=document.createElement('canvas'); cv2.width=64; cv2.height=64;
+    var g=cv2.getContext('2d');
+    g.font='700 44px "Segoe UI",Arial,sans-serif'; g.textBaseline='middle'; g.textAlign='center';
+    g.fillStyle=color; g.fillText(lab,32,34);
+    var sp=new THREE.Sprite(new THREE.SpriteMaterial({map:new THREE.CanvasTexture(cv2),transparent:true,depthTest:false}));
+    sp.position.set(dir[0]*1.74,dir[1]*1.74,dir[2]*1.74); sp.scale.set(0.5,0.5,1);
+    scene.add(sp);
+  }
+  mk([1,0,0],'#ff6b6b','x'); mk([0,1,0],'#5dff8a','y'); mk([0,0,1],'#6bb4ff','z');
+})();
+/* 最近邻(距离 r0 = 1 显示单位)键连 */
+(function(){ var seg=[];
+  for(var i=0;i<atoms.length;i++)for(var j=i+1;j<atoms.length;j++){
+    if(Math.abs(atoms[i].pos.distanceTo(atoms[j].pos)-1)<1e-5){
+      var a=atoms[i].pos,b=atoms[j].pos; seg.push(a.x,a.y,a.z,b.x,b.y,b.z);
+    }
+  }
+  var g=new THREE.BufferGeometry();
+  g.setAttribute('position',new THREE.Float32BufferAttribute(seg,3));
+  bondLines=new THREE.LineSegments(g,new THREE.LineBasicMaterial({color:0x86b8ff,transparent:true,opacity:0.24}));
+  scene.add(bondLines); })();
+/* 选中高亮: 线框环 + 端点 + 连线 */
+for(var ri=0;ri<2;ri++){ var rm=new THREE.Mesh(new THREE.SphereGeometry(1,24,16),
+  new THREE.MeshBasicMaterial({color:0xffd968,wireframe:true,transparent:true,opacity:0.95}));
+  rm.visible=false; scene.add(rm); rings.push(rm); }
+var eg=new THREE.SphereGeometry(0.06,10,8);
+for(var pi=0;pi<2;pi++){ var em=new THREE.Mesh(eg,new THREE.MeshBasicMaterial({color:0xffd968}));
+  em.visible=false; scene.add(em); selPts.push(em); }
+selLine=new THREE.Line(new THREE.BufferGeometry(),
+  new THREE.LineDashedMaterial({color:0xffd968,dashSize:0.09,gapSize:0.06,transparent:true,opacity:0.95}));
+selLine.geometry.setAttribute('position',new THREE.Float32BufferAttribute([0,0,0,0,0,0],3));
+selLine.visible=false; scene.add(selLine);
+/* 距离标注精灵 */
+var distTex=document.createElement('canvas');
+midSprite=new THREE.Sprite(new THREE.SpriteMaterial({transparent:true,depthTest:false,depthWrite:false}));
+midSprite.visible=false; scene.add(midSprite);
+function updateMidSprite(text){
+  var c=distTex, g0=c.getContext('2d');
+  g0.font='700 36px "Segoe UI",Arial,sans-serif';
+  var w=Math.ceil(g0.measureText(text).width)+22;
+  c.width=w; c.height=56;
+  var g=c.getContext('2d');
+  g.font='700 36px "Segoe UI",Arial,sans-serif';
+  g.textBaseline='middle'; g.textAlign='center';
+  g.shadowColor='rgba(0,0,0,0.9)'; g.shadowBlur=12;
+  g.fillStyle='#ffd968'; g.fillText(text,w/2,29);
+  midSprite.material.map=new THREE.CanvasTexture(c);
+  midSprite.material.map.needsUpdate=true;
+  var k=0.0086; midSprite.scale.set(w*k,56*k,1);
+}/* ==================== 点选交互 ==================== */
+var sel=[], hoverId=null, downPos=null, dragged=false;
+var scanA=0;
+var ray=new THREE.Raycaster();
+function pickNDC(e){ var r=cv.getBoundingClientRect();
+  return new THREE.Vector2(((e.clientX-r.left)/r.width)*2-1, -((e.clientY-r.top)/r.height)*2+1);
+}
+function pick(e){ ray.setFromCamera(pickNDC(e),camera);
+  var h=ray.intersectObjects(atomGroup.children,false);
+  return h.length? h[0].object.userData.id : null;
+}
+cv.addEventListener('pointerdown',function(e){ downPos=[e.clientX,e.clientY]; dragged=false; });
+cv.addEventListener('pointermove',function(e){
+  if(downPos && Math.abs(e.clientX-downPos[0])+Math.abs(e.clientY-downPos[1])>5) dragged=true;
+  var id=pick(e); setHover(id);
+  cv.style.cursor = dragged? 'grabbing' : (id!=null? 'pointer':'grab');
+});
+cv.addEventListener('pointerup',function(e){
+  if(!dragged && downPos){ var id=pick(e); if(id!=null) clickAtom(id); }
+  downPos=null;
+});
+cv.addEventListener('pointerleave',function(){ setHover(null); });
+window.addEventListener('keydown',function(e){
+  if(e.key==='Escape'){ sel=[]; updateSelection(); }
+  else if(e.key==='r'||e.key==='R'){ $('btnReset').click(); }
+  else if(e.key==='a'||e.key==='A'){ $('btnAuto').click(); }
+  else if(e.key==='l'||e.key==='L'){ $('btnLabels').click(); }
+  else if(e.key==='b'||e.key==='B'){ $('btnBonds').click(); }
+});
+
+function setHover(id){
+  if(hoverId!==id){ hoverId=id; refreshMat(); }
+  if(id==null){ tipEl.style.display='none'; return; }
+  var a=atoms[id], col=(a.type==='Na'?'#cf8cff':'#4dff9a');
+  tipEl.innerHTML='<span style="color:'+col+';font-weight:700">'+(a.type==='Na'?'Na⁺':'Cl⁻')+'</span> '+fracStr(a.frac)+
+    '<br>坐标: '+a.frac.map(function(v){ return (v*A_CELL*1e10).toFixed(2); }).join(', ')+' Å';
+  tipEl.style.display='block';
+}
+function refreshMat(){
+  atoms.forEach(function(a){ var ei=0.14;
+    if(sel.indexOf(a.id)>=0) ei=0.55; else if(hoverId===a.id) ei=0.32;
+    a.mat.emissiveIntensity=ei;
+  });
+}
+function clickAtom(id){
+  var i=sel.indexOf(id);
+  if(i>=0) sel.splice(i,1);
+  else if(sel.length<2) sel.push(id);
+  else sel=[id];
+  updateSelection();
+}
+function atomIdOf(frac){
+  for(var i=0;i<atoms.length;i++){ var f=atoms[i].frac;
+    if(Math.abs(f[0]-frac[0])<1e-9 && Math.abs(f[1]-frac[1])<1e-9 && Math.abs(f[2]-frac[2])<1e-9) return i;
+  }
+  return -1;
+}
+function distM(i,j){ return atoms[i].pos.distanceTo(atoms[j].pos)*(A_CELL/2); } /* 1 显示单位 = r0 */
+function updateSelection(){
+  scanA=0;
+  rings.forEach(function(m){ m.visible=false; });
+  selPts.forEach(function(m){ m.visible=false; });
+  sel.forEach(function(id,i){
+    var a=atoms[id];
+    rings[i].position.copy(a.pos); rings[i].scale.setScalar(a.R+0.15); rings[i].visible=true;
+    selPts[i].position.copy(a.pos); selPts[i].visible=true;
+  });
+  if(sel.length===2){
+    var A=atoms[sel[0]].pos, B=atoms[sel[1]].pos;
+    var arr=selLine.geometry.attributes.position.array;
+    arr.set([A.x,A.y,A.z,B.x,B.y,B.z]);
+    selLine.geometry.attributes.position.needsUpdate=true;
+    selLine.computeLineDistances(); selLine.visible=true;
+    var mid=new THREE.Vector3().addVectors(A,B).multiplyScalar(0.5); mid.y+=0.16;
+    updateMidSprite((distM(sel[0],sel[1])*1e10).toFixed(3)+' Å');
+    midSprite.position.copy(mid); midSprite.visible=true;
+  } else { selLine.visible=false; midSprite.visible=false; }
+  refreshMat();
+  $('selCount').textContent='已选 '+sel.length+' / 2';
+  renderAnalysis(); drawCharts();
+}
+
+/* ==================== 右侧分析面板 ==================== */
+function pairInfo(){
+  if(sel.length===2){
+    var same=atoms[sel[0]].type===atoms[sel[1]].type;
+    var real=distM(sel[0],sel[1]);
+    return { s:same?1:-1, dM:(scanA>0?scanA*1e-10:real), realM:real };
+  }
+  return null;
+}
+function bindScan(realA){
+  var sr=$('scanRange'); if(!sr) return;
+  var sv=$('scanVal');
+  sr.addEventListener('input',function(){
+    scanA=parseFloat(sr.value);
+    if(sv) sv.textContent='d = '+scanA.toFixed(2)+' Å';
+    drawCharts();
+  });
+  sr.addEventListener('change',function(){ refreshAll(); });
+  var rr=$('scanReset');
+  if(rr) rr.addEventListener('click',function(){ scanA=0; refreshAll(); });
+}
+function refreshAll(){ renderAnalysis(); drawCharts(); }
+function ionHTML(a){
+  var nm=a.type; var cls=a.type;
+  return '<span class="pchip '+cls+'">'+(nm==='Na'?'Na⁺':'Cl⁻')+' <span class="co">'+fracStr(a.frac)+'</span></span>';
+}
+function valU(s,x){ var r=x*1e-10; return s*A_E/r + B_REP/Math.pow(r,N_EXP); }
+function valF(s,x){ var r=x*1e-10; return s*A_E/(r*r) + N_EXP*B_REP/Math.pow(r,N_EXP+1); }
+
+function renderAnalysis(){
+  var box=$('analysis');
+  var p=pairInfo();
+  if(!p){
+    box.innerHTML='<div id="placeholder">在左侧 3D 晶胞中 <b>单击任意两个粒子</b> 即可分析它们之间的力与势能(可拖动旋转视图后再点选其它粒子)。<br>也可直接试这些有代表性的组合:'
+      +'<div class="demoList"><button class="btn" data-demo="1">最近邻 Na⁺–Cl⁻ (2.820 Å)</button>'
+      +'<button class="btn" data-demo="2">同号 Na⁺–Na⁺ (3.988 Å)</button>'
+      +'<button class="btn" data-demo="3">异号但较远 (4.884 Å)</button>'
+      +'<button class="btn" data-demo="4">同号 Cl⁻–Cl⁻ 跨面 (5.640 Å)</button>'
+      +'<button class="btn" data-demo="5">同号 Cl⁻–Cl⁻ 体对角 (9.769 Å)</button></div></div>';
+    box.querySelectorAll('[data-demo]').forEach(function(b){
+      b.addEventListener('click',function(){ demo(parseInt(b.getAttribute('data-demo'),10)); });
+    });
+    return;
+  }
+  var a=atoms[sel[0]], b=atoms[sel[1]];
+  var r=p.dM, rA=r*1e10;
+  var realA=p.realM*1e10;
+  var opp=p.s<0;
+  var Uc=p.s*A_E/r, Ub=B_REP/Math.pow(r,N_EXP), Ut=Uc+Ub;
+  var Fc=A_E/(r*r), Fb=N_EXP*B_REP/Math.pow(r,N_EXP+1);
+  var Fnet=p.s*A_E/(r*r)+Fb;
+  var nearZero=(Fnet>-1e-16 && Fnet<1e-16);
+  var nearest=Math.abs(rA-R0_A)<0.01;
+  var mna=(a.type==='Na'?M_NA:M_CL), mnb=(b.type==='Na'?M_NA:M_CL);
+  var Fg=G_N*mna*mnb/(r*r);
+  var h='';
+  h+='<div class="selbadge">'+ionHTML(a)+'<span style="color:#7f97c4">↔</span>'+ionHTML(b)+'</div>';
+  h+='<div class="metric">间距 d = <b>'+(rA.toFixed(3))+' Å</b>'
+    +'<span class="dim">= '+sig(rA/R0_A,4)+' r₀ · '+r.toExponential(3)+' m</span>'
+    +(scanA>0?'<span class="tag tag2 scanTag">曲线扫描(虚拟)</span>':'')
+    +(nearest&&scanA<=0?'<span class="tag eq">最近邻 r₀=a/2</span>':'')
+    +'<span class="tag '+(opp?'attr':'rep')+'">'+(opp?'异号 → 相互吸引':'同号 → 相互排斥')+'</span>'
+    +(scanA>0?'<span class="dim">真实 d = '+realA.toFixed(3)+' Å</span>':'')
+    +'</div>';
+  h+='<div class="scanRow"><span style="color:#ffd968;font-size:12px;white-space:nowrap;font-weight:700">势能曲线扫描</span>'
+    +'<input id="scanRange" type="range" min="2" max="12" step="0.01" value="'+((scanA>0?scanA:realA).toFixed(2))+'" title="沿连线虚拟改变间距, 实时观察 U(r)/F(r)">'
+    +'<span class="sv" id="scanVal">d = '+((scanA>0?scanA:realA).toFixed(2))+' Å</span>'
+    +'<button class="btn" id="scanReset" style="padding:3px 10px">复位真实间距</button>'
+    +'<span class="sr">拖动滑块可虚拟拉伸 / 压缩该离子对(仅计算演示, 3D 离子位置不变), 右侧全部数值与两张曲线随 r 实时变化。</span></div>';
+  /* ① 库仑 */
+  h+='<div class="frow c-c"><div class="fhead"><span class="dot" style="background:#5cd0ff"></span>① 库仑力 / 库仑势能(静电主项)</div>'
+    +'<div class="feq">F<sub>C</sub> = k<sub>e</sub>·|q<sub>1</sub>q<sub>2</sub>| / r²　,　U<sub>C</sub> = k<sub>e</sub>·q<sub>1</sub>q<sub>2</sub> / r</div>'
+    +'<div class="fnum">|F<sub>C</sub>| = <b>'+fmtF(Fc)+'</b><span class="tag '+(opp?'attr':'rep')+'">'+(opp?'吸引(相向)':'排斥(相离)')+'</span></div>'
+    +'<div class="fnum2">U<sub>C</sub> = <b>'+fmtE(Uc)+'</b> <span style="color:#7f97c4">'+(opp?'(异号 → 负值, 束缚)':'(同号 → 正值, 排斥)')+'</span></div>'
+    +'<div class="fsub">代入: k<sub>e</sub>e² = '+sciStr(A_E)+' J·m; q₁q₂ = '+(opp?'−e² (异号)':'+e² (同号)')+'; r = '+r.toExponential(3)+' m</div></div>';
+  /* ② 玻恩斥力 */
+  h+='<div class="frow c-b"><div class="fhead"><span class="dot" style="background:#ff7a9c"></span>② 玻恩排斥力 / 玻恩势(短程, 电子云重叠)</div>'
+    +'<div class="feq">F<sub>B</sub> = n·B / r<sup>n+1</sup>　,　U<sub>B</sub> = B / r<sup>n</sup></div>'
+    +'<div class="fnum">|F<sub>B</sub>| = <b>'+fmtF(Fb)+'</b><span class="tag rep">总是相互排斥</span></div>'
+    +'<div class="fnum2">U<sub>B</sub> = <b>'+fmtE(Ub)+'</b> <span style="color:#7f97c4">(恒正, 随 r 快速衰减)</span></div>'
+    +'<div class="fsub">B = '+sciStr(B_REP)+' J·m<sup>'+N_EXP+'</sup>; n = '+N_EXP+', 由 dU/dr(r₀)=0 标定: n·B = k<sub>e</sub>e²·r₀<sup>n−1</sup>。此处取 n='+N_EXP+'。</div></div>';
+  /* ③ 合力 */
+  h+='<div class="frow c-n"><div class="fhead"><span class="dot" style="background:#ffd968"></span>③ 合力(沿连线, 推开为正)</div>'
+    +'<div class="feq">F(r) = s·k<sub>e</sub>e²/r² + n·B/r<sup>n+1</sup>　,　U(r) = U<sub>C</sub> + U<sub>B</sub>　(s = q₁q₂/e²)</div>'
+    +'<div class="fnum">F<sub>净</sub> = <b>'+(nearZero?'≈ 0 N':fmtF(Fnet))+'</b>'
+    +(nearZero?'<span class="tag eq">≈0 → 双体平衡点(最近邻 r₀)</span>':'<span class="tag '+(Fnet>0?'rep':'attr')+'">'+(Fnet>0?'净排斥':'净吸引')+'</span>')+'</div>'
+    +'<div class="fnum2">U<sub>总</sub>(r) = <b>'+fmtE(Ut)+'</b>'+(nearest?'<span class="tag eq">势阱最低点</span>':'')+'</div>'
+    +'<div class="fsub">'
+    +(opp?(nearest
+        ?'这对最近邻离子正好处于双体平衡: 库仑吸引被玻恩斥力抵消。真实晶体中它还与其余 5 个最近邻及更远离子相互作用(马德隆求和)。'
+        :'r > r₀: 排斥项随 r 迅速衰减, 呈现净库仑吸引, 束缚能 |U| 随距离增大而减小。')
+      :'同号离子: 两条势能项均为正, U(r) 单调下降、无势阱 → 全程净排斥, 它们靠晶格中异号离子的“桥接”保持在各自位置。')+'</div></div>';
+  /* 附 万有引力 */
+  h+='<div class="frow" style="border-left-color:#8ea2c8"><div class="fhead"><span class="dot" style="background:#8ea2c8"></span>附 · 万有引力(与化学无关, 仅为对照)</div>'
+    +'<div class="feq">F<sub>G</sub> = G·m<sub>1</sub>m<sub>2</sub> / r²</div>'
+    +'<div class="fnum2">≈ <b>'+((Fg>0)?Fg.toExponential(2)+' N':'0 N')+'</b> — 比上面的库仑力小 ~10<sup>33</sup> 倍, 在原子尺度完全可忽略。</div></div>';
+  box.innerHTML=h;
+  bindScan(realA);
+}
+function demo(n){
+  var map={
+    1:[[0,0,0],[0.5,0,0]],
+    2:[[0.5,0,0],[0,0.5,0]],
+    3:[[0,0,0],[0.5,0.5,0.5]],
+    4:[[0.5,0.5,0],[0.5,0.5,1]],
+    5:[[0,0,0],[1,1,1]]
+  };
+  var f=map[n]; if(!f) return;
+  sel=[atomIdOf(f[0]), atomIdOf(f[1])];
+  if(sel[0]<0||sel[1]<0) return;
+  updateSelection();
+}
+function buildDistSpectrum(){
+  var map={};
+  for(var i=0;i<atoms.length;i++)for(var j=i+1;j<atoms.length;j++){
+    var d=Math.round(distM(i,j)*1e10*1000)/1000;
+    if(!map[d]) map[d]={count:0,rep:[i,j]};
+    map[d].count++;
+  }
+  var keys=Object.keys(map).map(Number).sort(function(x,y){return x-y;});
+  var tb=$('dspecBody'); if(!tb) return;
+  tb.innerHTML='';
+  var shown=Math.min(keys.length,16);
+  for(var k=0;k<shown;k++){
+    (function(d,m){
+      var a=atoms[m.rep[0]], b=atoms[m.rep[1]];
+      var nm=function(t){ return t==='Na'?'Na⁺':'Cl⁻'; };
+      var tr=document.createElement('tr');
+      tr.innerHTML='<td><b>'+d.toFixed(3)+' Å</b></td><td>'+nm(a.type)+' – '+nm(b.type)+'</td><td class="cnt">'+m.count+' 对</td><td><button class="dbtn" type="button">试选</button></td>';
+      tr.querySelector('button').addEventListener('click',function(){
+        scanA=0; sel=[m.rep[0],m.rep[1]]; updateSelection();
+      });
+      tb.appendChild(tr);
+    })(keys[k],map[keys[k]]);
+  }
+  if(keys.length>shown){
+    var tr2=document.createElement('tr');
+    tr2.innerHTML='<td colspan="4" class="cnt">… 共 '+keys.length+' 种不同间距, 以上列出最短的 '+shown+' 种(点“试选”可直接选中一对)</td>';
+    tb.appendChild(tr2);
+  }
+}
+/* ==================== 图表: U–r 与 F–r ==================== */
+var chU=$('chU'), chF=$('chF');
+function seriesData(s,xd){
+  var xMin=(s<0?2.05:2.4);
+  var xMax=Math.max(9.6,(xd||0)*1.08);
+  var N=640, xs=[],U=[],F=[];
+  for(var i=0;i<=N;i++){
+    var x=xMin+(xMax-xMin)*i/N, r=x*1e-10;
+    xs.push(x);
+    U.push(s*A_E/r + B_REP/Math.pow(r,N_EXP));
+    F.push(s*A_E/(r*r) + N_EXP*B_REP/Math.pow(r,N_EXP+1));
+  }
+  return {xs:xs,U:U,F:F,xMin:xMin,xMax:xMax};
+}
+function drawChartU(){
+  var p=pairInfo(), s=p?p.s:-1, xd=p?p.dM*1e10:null;
+  var c=chU, ctx=c.getContext('2d');
+  var dpr=Math.min(window.devicePixelRatio||1,2);
+  var W=Math.max(240,c.clientWidth||300), H=Math.max(150,c.clientHeight||170);
+  c.width=Math.round(W*dpr); c.height=Math.round(H*dpr);
+  ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,W,H);
+  var ml=50,mr=12,mt=18,mb=30,pw=W-ml-mr,ph=H-mt-mb;
+  var S=seriesData(s,xd);
+  var yMin,yMax;
+  if(s<0){ yMin=-6; yMax=0.6; } else { yMin=-0.3; yMax=6; }
+  var X=function(v){ return ml+(v-S.xMin)/(S.xMax-S.xMin)*pw; };
+  var Y=function(v){ return mt+(yMax-v)/(yMax-yMin)*ph; };
+  ctx.font='10.5px "Segoe UI",Arial,sans-serif'; ctx.textBaseline='middle';
+  var xT=niceTicks(S.xMin,S.xMax,5), yT=niceTicks(yMin,yMax,5);
+  ctx.strokeStyle='rgba(120,160,255,.10)'; ctx.lineWidth=1;
+  xT.forEach(function(t){ var px=X(t);
+    ctx.beginPath(); ctx.moveTo(px,mt); ctx.lineTo(px,mt+ph); ctx.stroke();
+    ctx.fillStyle='#7f97c4'; ctx.textAlign='center'; ctx.fillText(String(t),px,mt+ph+13); });
+  yT.forEach(function(t){ var py=Y(t);
+    ctx.beginPath(); ctx.moveTo(ml,py); ctx.lineTo(ml+pw,py); ctx.stroke();
+    ctx.fillStyle='#7f97c4'; ctx.textAlign='right'; ctx.fillText(String(t),ml-6,py); });
+  ctx.fillStyle='#9fb4dd'; ctx.textAlign='center'; ctx.fillText('r (Å)',ml+pw/2,H-4);
+  ctx.save(); ctx.translate(13,mt+ph/2); ctx.rotate(-Math.PI/2);
+  ctx.textAlign='center'; ctx.fillText('U (eV)',0,0); ctx.restore();
+  ctx.save(); ctx.beginPath(); ctx.rect(ml,mt,pw,ph); ctx.clip();
+  ctx.beginPath();
+  for(var i=0;i<S.U.length;i++){ var px=X(S.xs[i]),py=Y(S.U[i]);
+    if(i===0) ctx.moveTo(px,py); else ctx.lineTo(px,py); }
+  ctx.strokeStyle='#52d6ff'; ctx.lineWidth=2; ctx.stroke();
+  ctx.setLineDash([5,4]); ctx.strokeStyle='rgba(255,217,104,.5)';
+  ctx.beginPath(); ctx.moveTo(X(R0_A),mt); ctx.lineTo(X(R0_A),mt+ph); ctx.stroke(); ctx.setLineDash([]);
+  ctx.fillStyle='#ffd968'; ctx.textAlign='center'; ctx.fillText('r₀',X(R0_A),mt-6);
+  if(s<0){ var im=0; for(var k=1;k<S.U.length;k++) if(S.U[k]<S.U[im]) im=k;
+    ctx.beginPath(); ctx.arc(X(S.xs[im]),Y(S.U[im]),3.4,0,Math.PI*2); ctx.fillStyle='#ffd968'; ctx.fill();
+    ctx.fillStyle='#ffd968'; ctx.font='10px "Segoe UI",Arial,sans-serif';
+    ctx.fillText('U_min='+fmtE(S.U[im]),X(S.xs[im])+7,Y(S.U[im])-7); }
+  if(xd!=null){ var um=valU(s,xd);
+    ctx.setLineDash([3,4]); ctx.strokeStyle='rgba(255,130,120,.9)';
+    ctx.beginPath(); ctx.moveTo(X(xd),mt); ctx.lineTo(X(xd),mt+ph); ctx.stroke(); ctx.setLineDash([]);
+    ctx.beginPath(); ctx.arc(X(xd),Y(um),3.8,0,Math.PI*2); ctx.fillStyle='#ff8a7a'; ctx.fill();
+    ctx.fillStyle='#ffb3a3'; ctx.textAlign='center'; ctx.fillText('当前',X(xd),Y(um)-9); }
+  ctx.restore();
+}
+function drawChartF(){
+  var p=pairInfo(), s=p?p.s:-1, xd=p?p.dM*1e10:null;
+  var c=chF, ctx=c.getContext('2d');
+  var dpr=Math.min(window.devicePixelRatio||1,2);
+  var W=Math.max(240,c.clientWidth||300), H=Math.max(150,c.clientHeight||170);
+  c.width=Math.round(W*dpr); c.height=Math.round(H*dpr);
+  ctx.setTransform(dpr,0,0,dpr,0,0); ctx.clearRect(0,0,W,H);
+  var ml=50,mr=12,mt=18,mb=30,pw=W-ml-mr,ph=H-mt-mb;
+  var S=seriesData(s,xd);
+  var yM=(s<0?4:Math.max(2.5,Math.abs(valF(s,xd||R0_A))*1.4));
+  var yMin=(s<0?-yM:0), yMax=yM;
+  var X=function(v){ return ml+(v-S.xMin)/(S.xMax-S.xMin)*pw; };
+  var Y=function(v){ return mt+(yMax-v)/(yMax-yMin)*ph; };
+  ctx.font='10.5px "Segoe UI",Arial,sans-serif'; ctx.textBaseline='middle';
+  var xT=niceTicks(S.xMin,S.xMax,5), yT=niceTicks(yMin,yMax,5);
+  ctx.strokeStyle='rgba(120,160,255,.10)'; ctx.lineWidth=1;
+  xT.forEach(function(t){ var px=X(t);
+    ctx.beginPath(); ctx.moveTo(px,mt); ctx.lineTo(px,mt+ph); ctx.stroke();
+    ctx.fillStyle='#7f97c4'; ctx.textAlign='center'; ctx.fillText(String(t),px,mt+ph+13); });
+  yT.forEach(function(t){ var py=Y(t);
+    ctx.beginPath(); ctx.moveTo(ml,py); ctx.lineTo(ml+pw,py); ctx.stroke();
+    ctx.fillStyle='#7f97c4'; ctx.textAlign='right'; ctx.fillText(String(t),ml-6,py); });
+  ctx.fillStyle='#9fb4dd'; ctx.textAlign='center'; ctx.fillText('r (Å)',ml+pw/2,H-4);
+  ctx.save(); ctx.translate(13,mt+ph/2); ctx.rotate(-Math.PI/2);
+  ctx.textAlign='center'; ctx.fillText('F (nN)',0,0); ctx.restore();
+  ctx.save(); ctx.beginPath(); ctx.rect(ml,mt,pw,ph); ctx.clip();
+  ctx.beginPath();
+  for(var i=0;i<S.F.length;i++){ var px=X(S.xs[i]),py=Y(S.F[i]*1e9);
+    if(i===0) ctx.moveTo(px,py); else ctx.lineTo(px,py); }
+  ctx.strokeStyle='#ff9d8a'; ctx.lineWidth=2; ctx.stroke();
+  ctx.setLineDash([5,4]); ctx.strokeStyle='rgba(255,217,104,.5)';
+  ctx.beginPath(); ctx.moveTo(X(R0_A),mt); ctx.lineTo(X(R0_A),mt+ph); ctx.stroke(); ctx.setLineDash([]);
+  ctx.fillStyle='#ffd968'; ctx.textAlign='center'; ctx.fillText('r₀',X(R0_A),mt-6);
+  if(xd!=null){ var fm=valF(s,xd)*1e9;
+    ctx.setLineDash([3,4]); ctx.strokeStyle='rgba(255,130,120,.9)';
+    ctx.beginPath(); ctx.moveTo(X(xd),mt); ctx.lineTo(X(xd),mt+ph); ctx.stroke(); ctx.setLineDash([]);
+    ctx.beginPath(); ctx.arc(X(xd),Y(fm),3.8,0,Math.PI*2); ctx.fillStyle='#ff8a7a'; ctx.fill();
+    ctx.fillStyle='#ffb3a3'; ctx.textAlign='center'; ctx.fillText('当前',X(xd),Y(fm)-9); }
+  ctx.restore();
+}
+function drawCharts(){ drawChartU(); drawChartF(); }
+/* ==================== 按钮 / 信息填充 / 自适应 ==================== */
+$('btnAuto').addEventListener('click',function(){ userAuto=!userAuto; controls.autoRotate=userAuto;
+  this.classList.toggle('on',userAuto); this.textContent=userAuto?'自动旋转 ■':'自动旋转 ▶'; });
+$('btnReset').addEventListener('click',function(){ controls.target.set(0,0,0); camera.position.set(3.6,2.7,4.7); controls.update(); });
+$('btnClear').addEventListener('click',function(){ sel=[]; updateSelection(); });
+$('btnBonds').addEventListener('click',function(){ bondLines.visible=!bondLines.visible;
+  this.classList.toggle('on',bondLines.visible); this.textContent=bondLines.visible?'隐藏键连':'显示键连'; });
+$('btnLabels').addEventListener('click',function(){ labG.visible=!labG.visible;
+  this.classList.toggle('on',labG.visible); this.textContent=labG.visible?'隐藏标签':'显示标签'; });
+$('btnDemo1').addEventListener('click',function(){ demo(1); });
+$('btnDemo2').addEventListener('click',function(){ demo(2); });
+$('btnDemo3').addEventListener('click',function(){ demo(3); });
+controls.addEventListener('start',function(){ if(userAuto) controls.autoRotate=false; });
+controls.addEventListener('end',function(){ if(userAuto) controls.autoRotate=true; });
+$('infR0').textContent=R0_A.toFixed(4)+' Å';
+$('infUmin').textContent=fmtE(-A_E/R0*(1-1/N_EXP));
+$('infLatt').textContent=fmtE(-ALPHA_M*A_E/R0*(1-1/N_EXP));
+$('infB').innerHTML=sciStr(B_REP,3)+' J·m<sup>8</sup>';
+buildDistSpectrum();
+function onResize(){
+  var w=st.clientWidth, h=st.clientHeight;
+  if(!w||!h) return;
+  renderer.setSize(w,h);
+  camera.aspect=w/h; camera.updateProjectionMatrix();
+  drawCharts();
+}
+window.addEventListener('resize',onResize);
+if(window.ResizeObserver){ new ResizeObserver(onResize).observe(st); }
+function autoDemo(){
+  var mm=location.search.match(/demo=(\d)/);
+  if(mm){ var n=parseInt(mm[1],10); if(n>=1&&n<=5) demo(n); }
+}
+/* ==================== 主循环 ==================== */
+function tick(){
+  requestAnimationFrame(tick);
+  controls.update();
+  if(hoverId!=null){
+    var a=atoms[hoverId], v=a.pos.clone().project(camera);
+    if(v.z<1){ var r=cv.getBoundingClientRect();
+      tipEl.style.left=((v.x*0.5+0.5)*r.width)+'px';
+      tipEl.style.top=((-v.y*0.5+0.5)*r.height)+'px';
+    } else tipEl.style.display='none';
+  }
+  renderer.render(scene,camera);
+}
+onResize();
+updateSelection();
+autoDemo();
+tick();
+})();
+</script>
+</body>
+</html>
